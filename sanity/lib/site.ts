@@ -37,6 +37,21 @@ export type HeroSectionData = Base & {
   image?: SanityImage
   buttons?: Link[] | null
 }
+export type ArkStop = 'sail' | 'measure' | 'door' | 'decks' | 'rooms' | 'creatures' | 'eight' | 'window'
+export type ArkChapter = {
+  _key: string
+  stop?: ArkStop | null
+  eyebrow?: string | null
+  title?: string | null
+  body?: string | null
+  verse?: {text?: string | null; reference?: string | null} | null
+  note?: string | null
+  buttons?: Link[] | null
+}
+export type ArkJourneySectionData = Base & {
+  _type: 'arkJourneySection'
+  chapters?: ArkChapter[] | null
+}
 export type TextSectionData = Base & {
   _type: 'textSection'
   label?: string | null
@@ -101,6 +116,7 @@ export type ContactSectionData = Base & {
 
 export type Section =
   | HeroSectionData
+  | ArkJourneySectionData
   | TextSectionData
   | VerseSectionData
   | FeaturedWorksSectionData
@@ -222,20 +238,101 @@ function legacyHome(raw: RawSettings): Section[] {
 
   const sections: Section[] = [
     {
-      _key: 'hero',
-      _type: 'heroSection',
-      eyebrow: clean(raw?.hero?.roleLine) || 'Back to the Bible Movement',
-      title: clean(raw?.hero?.headline) || 'To find truly biblical art, we must be back to the Bible.',
-      subtitle:
-        clean(raw?.hero?.intro) ||
-        'A founder-led visual theology project exploring Reformed theology through cinematic storytelling.',
-      verse: {
-        text: 'And God saw every thing that he had made, and, behold, it was very good.',
-        reference: 'Genesis 1:31',
-      },
-      buttons: [
-        {label: 'Enter the Works', href: '/works'},
-        {label: 'Read the Journal', href: '/journal'},
+      _key: 'ark',
+      _type: 'arkJourneySection',
+      chapters: [
+        {
+          _key: 'sail',
+          stop: 'sail',
+          eyebrow: clean(raw?.hero?.roleLine) || 'Back to the Bible Movement',
+          title: clean(raw?.hero?.headline) || 'To find truly biblical art, we must be back to the Bible.',
+          body:
+            clean(raw?.hero?.intro) ||
+            'A founder-led visual theology project exploring Reformed theology through cinematic storytelling.',
+          verse: {
+            text: 'And the waters prevailed, and were increased greatly upon the earth; and the ark went upon the face of the waters.',
+            reference: 'Genesis 7:18',
+          },
+          buttons: [
+            {label: 'Enter the Works', href: '/works'},
+            {label: 'Read the Journal', href: '/journal'},
+          ],
+        },
+        {
+          _key: 'measure',
+          stop: 'measure',
+          eyebrow: 'Genesis 6:15',
+          title: 'Three hundred cubits.',
+          body:
+            'Three hundred cubits long, fifty wide, thirty high: about 135 × 22.5 × 13.5 metres with a 45 cm cubit. The Hebrew tēvāh means a chest or box, the same word used for the basket of the infant Moses (Exodus 2:3). The text mentions no sail, mast or rudder.',
+          verse: {
+            text: 'The length of the ark shall be three hundred cubits, the breadth of it fifty cubits, and the height of it thirty cubits.',
+            reference: 'Genesis 6:15',
+          },
+          note: 'The shape of the roof is not described in the text.',
+        },
+        {
+          _key: 'door',
+          stop: 'door',
+          eyebrow: 'Genesis 6:16 · 7:16',
+          title: 'One door, and the LORD shut it.',
+          body:
+            'The door (petach, “an opening”) is set in the side of the ark. When all had gone in, it was not Noah who closed it.',
+          verse: {text: 'And they that went in, went in male and female of all flesh … and the LORD shut him in.', reference: 'Genesis 7:16'},
+          note: 'Which level the door opened onto is not stated; it is shown here on the top level, above the waterline.',
+        },
+        {
+          _key: 'decks',
+          stop: 'decks',
+          eyebrow: 'Genesis 6:16',
+          title: 'Lower, second and third.',
+          body:
+            'The Hebrew gives only three adjectives, lower, seconds and thirds, with no noun. Translators supply “decks” or “stories”.',
+          verse: {text: 'with lower, second, and third stories shalt thou make it.', reference: 'Genesis 6:16'},
+          note: 'Rashi (11th c.) placed people above, animals in the middle and refuse below. That is later commentary, not the text.',
+        },
+        {
+          _key: 'rooms',
+          stop: 'rooms',
+          eyebrow: 'Genesis 6:14',
+          title: 'Rooms, literally “nests”.',
+          body:
+            'Qinnim: nests, cells. And the whole vessel was coated with pitch (kopher) inside and out, which is why the timber here is dark and glossy.',
+          verse: {text: 'rooms shalt thou make in the ark, and shalt pitch it within and without with pitch.', reference: 'Genesis 6:14'},
+          note: 'The stall layout, the central aisle and the ramps are a reconstruction.',
+        },
+        {
+          _key: 'creatures',
+          stop: 'creatures',
+          eyebrow: 'Genesis 6:19–21 · 7:2–3',
+          title: 'Two of every sort, and food.',
+          body:
+            'Two of every kind, male and female, and of the clean beasts and the birds by sevens. Every life in the ark depended on the food gathered before the rain.',
+          verse: {
+            text: 'And take thou unto thee of all food that is eaten, and thou shalt gather it to thee; and it shall be for food for thee, and for them.',
+            reference: 'Genesis 6:21',
+          },
+          note: 'The creatures are shown as points of light. The text gives no number of kinds.',
+        },
+        {
+          _key: 'eight',
+          stop: 'eight',
+          eyebrow: 'Genesis 7:13 · 1 Peter 3:20',
+          title: 'Eight souls.',
+          body: 'Noah and his wife, his sons Shem, Ham and Japheth, and their three wives.',
+          verse: {text: 'wherein few, that is, eight souls were saved by water.', reference: '1 Peter 3:20'},
+          note: 'Where in the ark they lived is not stated.',
+        },
+        {
+          _key: 'window',
+          stop: 'window',
+          eyebrow: 'Genesis 8:6–12',
+          title: 'The window, and the dove.',
+          body:
+            'After forty days Noah opened the window (challon) and sent out a raven, then a dove. The second time she came back with an olive leaf; the third time she did not return.',
+          verse: {text: 'and, lo, in her mouth was an olive leaf pluckt off.', reference: 'Genesis 8:11'},
+          note: 'Where the window was is not described; it is shown here in the roof.',
+        },
       ],
     },
     {

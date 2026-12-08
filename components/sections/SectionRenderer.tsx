@@ -2,6 +2,7 @@ import { sanityFetch } from "../../sanity/lib/client";
 import { JOURNAL_ENTRIES_QUERY, PROJECTS_QUERY } from "../../sanity/lib/queries";
 import type { Section, Settings } from "../../sanity/lib/site";
 import type { JournalListItem, ProjectListItem } from "../../sanity/lib/types";
+import ArkJourneySection from "./ArkJourneySection";
 import CardGridSection from "./CardGridSection";
 import ContactSection from "./ContactSection";
 import FeaturedJournalSection from "./FeaturedJournalSection";
@@ -36,6 +37,8 @@ export default async function SectionRenderer({ sections, settings }: { sections
         switch (section._type) {
           case "heroSection":
             return <HeroSection key={section._key} data={section} />;
+          case "arkJourneySection":
+            return <ArkJourneySection key={section._key} data={section} />;
           case "textSection":
             return <TextSection key={section._key} data={section} />;
           case "verseSection":

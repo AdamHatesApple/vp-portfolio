@@ -218,8 +218,80 @@ export const contactSection = defineType({
   },
 })
 
+
+export const arkJourneySection = defineType({
+  name: 'arkJourneySection',
+  title: "Noah's Ark journey (3D, scroll)",
+  type: 'object',
+  description:
+    'A full-screen 3D ark (built to Genesis 6:15–16). Each chapter is one screen: as visitors scroll, the camera moves to the place chosen in "Camera stop".',
+  fields: [
+    defineField({
+      name: 'chapters',
+      title: 'Chapters',
+      type: 'array',
+      validation: (rule) => rule.min(1).max(12),
+      of: [
+        defineArrayMember({
+          name: 'arkChapter',
+          title: 'Chapter',
+          type: 'object',
+          fields: [
+            defineField({
+              name: 'stop',
+              title: 'Camera stop',
+              type: 'string',
+              options: {
+                list: [
+                  {title: 'Sailing on the Flood (outside)', value: 'sail'},
+                  {title: 'Measurements 300 × 50 × 30 (side view)', value: 'measure'},
+                  {title: 'The door in the side', value: 'door'},
+                  {title: 'Three levels (cutaway)', value: 'decks'},
+                  {title: 'Rooms / stalls (inside, lower level)', value: 'rooms'},
+                  {title: 'Living creatures and food (inside, second level)', value: 'creatures'},
+                  {title: 'Eight people (inside, top level)', value: 'eight'},
+                  {title: 'The window and the dove (outside, above)', value: 'window'},
+                ],
+              },
+              validation: (rule) => rule.required(),
+            }),
+            defineField({name: 'eyebrow', title: 'Small line above the title', type: 'string'}),
+            defineField({name: 'title', title: 'Title', type: 'string', validation: (rule) => rule.required()}),
+            defineField({name: 'body', title: 'Text', type: 'text', rows: 4}),
+            defineField({name: 'verse', title: 'Verse', type: 'verse'}),
+            defineField({
+              name: 'note',
+              title: 'Note (what is not in the text)',
+              type: 'string',
+              description: 'Shown small under the text, e.g. "The door\'s deck is not stated; shown on the second level."',
+            }),
+            defineField({
+              name: 'buttons',
+              title: 'Buttons',
+              type: 'array',
+              of: [defineArrayMember({type: 'link'})],
+              validation: (rule) => rule.max(2),
+            }),
+          ],
+          preview: {
+            select: {title: 'title', subtitle: 'stop'},
+          },
+        }),
+      ],
+    }),
+  ],
+  preview: {
+    select: {chapters: 'chapters'},
+    prepare: ({chapters}) => ({
+      title: "Noah's Ark journey",
+      subtitle: `${chapters?.length || 0} chapters`,
+    }),
+  },
+})
+
 export const sectionTypes = [
   heroSection,
+  arkJourneySection,
   textSection,
   verseSection,
   featuredWorksSection,

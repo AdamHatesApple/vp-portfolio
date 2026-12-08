@@ -1,8 +1,9 @@
 """
 Builds Noah's Ark in Blender and exports it for the website (public/models/ark.glb).
 
-Run:  blender --background --python blender/build_ark.py
-  or: python blender/build_ark.py   (with the `bpy` package installed)
+Run:  blender --background --python blender/build_ark.py -- --bake
+  or: python blender/build_ark.py --bake   (with the `bpy` package installed)
+Without --bake only the model is rebuilt; the lightmaps in public/models/lightmaps stay.
 
 Units: 1 Blender unit = 1 cubit (about 45 cm). X = length, Y = width, Z = height.
 
@@ -47,6 +48,8 @@ WATERLINE = 13.0
 DOOR = dict(x0=-96.0, x1=-84.0, z0=DECKS[2], z1=DECKS[2] + 8.0)  # side opening, top level, above the waterline (reconstruction)
 HATCH = dict(x0=-6.0, x1=6.0, w=6.0)  # window in the roof (reconstruction)
 AISLE = 8.0  # central walkway width (reconstruction)
+LAMP_H = 6.0
+LAMPS = [(float(x), 0.0, (DECKS[d] + (0.5 if d == 0 else 0.0)) + LAMP_H) for d in range(3) for x in range(-135, 150, 30)]
 STALL = 15.0  # stall length along the ark (reconstruction)
 
 rnd = random.Random(31)
@@ -175,6 +178,35 @@ class Builder:
                     uv = (p.x / uvscale, p.y / uvscale)
                 loop[self.uv].uv = uv
 
+    def lathe(self, mat, cx, cy, cz, profile, segs=12, squash=1.0, uvscale=4.0):
+        """Surface of revolution around Z from [(radius, height), ...], e.g. a jar or sack."""
+        bm = self.bm
+        rings = []
+        for r, z in profile:
+            ring = []
+            for k in range(segs):
+                a = 2 * math.pi * k / segs
+                ring.append(bm.verts.new((cx + math.cos(a) * r, cy + math.sin(a) * r * squash, cz + z)))
+            rings.append(ring)
+        mi = self.mats.index(mat)
+        for i in range(len(rings) - 1):
+            for k in range(segs):
+                q = [rings[i][k], rings[i][(k + 1) % segs], rings[i + 1][(k + 1) % segs], rings[i + 1][k]]
+                f = bm.faces.new(q)
+                f.material_index = mi
+                f.smooth = True
+                for j, loop in enumerate(f.loops):
+                    kk = k + (1 if j in (1, 2) else 0)
+                    zz = profile[i + (1 if j in (2, 3) else 0)][1]
+                    loop[self.uv].uv = (kk / segs * 2.0, zz / uvscale)
+        # close the top and bottom
+        for ring in (rings[0], rings[-1]):
+            if len(set(v.co.to_tuple(4) for v in ring)) > 2:
+                f = bm.faces.new(ring)
+                f.material_index = mi
+                for loop in f.loops:
+                    loop[self.uv].uv = (loop.vert.co.x / uvscale, loop.vert.co.y / uvscale)
+
     def finish(self, origin=(0, 0, 0)):
         me = bpy.data.meshes.new(self.name)
         bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces)
@@ -187,8 +219,6 @@ class Builder:
         if origin != (0, 0, 0):
             me.transform(Matrix.Translation([-c for c in origin]))
             ob.location = origin
-        for p in me.polygons:
-            p.use_smooth = False
         return ob
 
 
@@ -216,7 +246,96 @@ def planks_along(b, mat_above, mat_below, side_y, z0, z1, x0, x1, skip=None, thi
         row += 1
 
 
-def build():
+# ---------------------------------------------------------------- baked light
+LIGHTMAP_DIR = os.path.join(ROOT, "public", "models", "lightmaps")
+LM_SCALE = 4.0  # lightmaps are stored divided by this, so bright lamps do not clip
+LIGHTMAPS = {"Interior": 4096, "Hull_Port": 1024, "Hull_Starboard": 1024, "Hull_Ends": 1024, "Roof": 1024, "Door": 512, "Hatch": 512, "Light_Band": 512}
+
+
+def add_lightmap_uvs():
+    for name in LIGHTMAPS:
+        ob = bpy.data.objects[name]
+        uv = ob.data.uv_layers.new(name="Lightmap")
+        ob.data.uv_layers.active = uv
+        for o in bpy.data.objects:
+            o.select_set(o == ob)
+        bpy.context.view_layer.objects.active = ob
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.003)
+        bpy.ops.object.mode_set(mode="OBJECT")
+        ob.data.uv_layers.active = ob.data.uv_layers["UVMap"]
+        ob.data.uv_layers["UVMap"].active_render = True
+
+
+def bake_lightmaps(samples=48):
+    """Bakes lamp light, the pale light from the opening under the roof, and shadows into lightmaps."""
+    sc = bpy.context.scene
+    sc.render.engine = "CYCLES"
+    sc.cycles.device = "CPU"
+    sc.cycles.samples = samples
+    w = bpy.data.worlds.new("storm")
+    sc.world = w
+    w.use_nodes = True
+    w.node_tree.nodes["Background"].inputs[0].default_value = (0.03, 0.035, 0.045, 1)
+    # hanging lamps (illustrative)
+    for i, (x, y, z) in enumerate(LAMPS):
+        ld = bpy.data.lights.new(f"lamp{i}", "POINT")
+        ld.energy = 2600
+        ld.color = (1.0, 0.6, 0.3)
+        ld.shadow_soft_size = 0.4
+        lo = bpy.data.objects.new(ld.name, ld)
+        lo.location = (x, y, z - 0.2)
+        sc.collection.objects.link(lo)
+    # grey daylight through the one-cubit opening (Gen 6:16, one reading)
+    for side in (-1, 1):
+        ld = bpy.data.lights.new(f"band{side}", "AREA")
+        ld.shape = "RECTANGLE"
+        ld.size = L - 6
+        ld.size_y = 0.8
+        ld.energy = 30000
+        ld.color = (0.72, 0.8, 1.0)
+        lo = bpy.data.objects.new(ld.name, ld)
+        lo.location = (0, side * (B / 2 - 0.9), WALL_TOP + 0.5)
+        lo.rotation_euler = (side * -1.5708, 0, 0)
+        sc.collection.objects.link(lo)
+    bk = sc.render.bake
+    bk.use_pass_direct = True
+    bk.use_pass_indirect = True
+    bk.use_pass_color = False
+    bk.margin = 6
+    bk.target = "IMAGE_TEXTURES"
+    os.makedirs(LIGHTMAP_DIR, exist_ok=True)
+    for name, size in LIGHTMAPS.items():
+        ob = bpy.data.objects[name]
+        img = bpy.data.images.new("lm_" + name, size, size, float_buffer=True)
+        nodes = []
+        for i, m in enumerate(ob.data.materials):
+            m = m.copy()
+            ob.data.materials[i] = m
+            n = m.node_tree.nodes.new("ShaderNodeTexImage")
+            n.image = img
+            m.node_tree.nodes.active = n
+            nodes.append((m, n))
+        for o in bpy.data.objects:
+            o.select_set(o == ob)
+        bpy.context.view_layer.objects.active = ob
+        t = __import__("time").time()
+        bpy.ops.object.bake(type="DIFFUSE", uv_layer="Lightmap")
+        a = np.empty(len(img.pixels), np.float32)
+        img.pixels.foreach_get(a)
+        a = a.reshape(size, size, 4)
+        rgb = np.clip(a[..., :3] / LM_SCALE, 0, 1) ** (1 / 2.2)
+        from PIL import Image as PILImage
+
+        PILImage.fromarray((rgb[::-1] * 255 + 0.5).astype(np.uint8)).save(os.path.join(LIGHTMAP_DIR, name + ".webp"), quality=88)
+        for m, n in nodes:
+            m.node_tree.nodes.remove(n)
+        bpy.data.images.remove(img)
+        print(f"baked {name} {size}px in {__import__('time').time() - t:.0f}s")
+
+
+def build(bake=False):
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
     wood = material("Wood", wood_images("wood", (0.42, 0.29, 0.17), (0.16, 0.1, 0.06), 3), rough=0.7)
@@ -227,6 +346,7 @@ def build():
     straw = material("Straw", color=(0.55, 0.43, 0.22), rough=0.9)
     clay = material("Clay", color=(0.45, 0.27, 0.16), rough=0.8)
     lamp = material("Lamp", color=(1.0, 0.7, 0.4), emission=(1.0, 0.62, 0.28), strength=8.0)
+    sack = material("Sack", color=(0.42, 0.33, 0.21), rough=0.95)
 
     hy = B / 2
 
@@ -301,7 +421,7 @@ def build():
     b.finish()
 
     # --- Interior: floors, frames, stalls, stores -------------------------
-    b = Builder("Interior", [timber, wood, pitch_in, straw, clay])
+    b = Builder("Interior", [timber, wood, pitch_in, straw, clay, sack, lamp])
     rooms = []
     for d, z in enumerate(DECKS):
         # floor boards (across the width)
@@ -348,12 +468,21 @@ def build():
                     for k in range(rnd.randint(5, 10)):
                         jx = x0 + 1.2 + rnd.random() * (x1 - x0 - 2.4)
                         jy = cy + (rnd.random() - 0.5) * 6
-                        b.box(clay, jx, jy, floor + 1.0, 1.1, 1.1, 2.0, rz=rnd.random())
+                        sc_ = 0.8 + rnd.random() * 0.5
+                        b.lathe(clay, jx, jy, floor, [(0.0, 0), (0.35 * sc_, 0.02), (0.7 * sc_, 0.6 * sc_), (0.75 * sc_, 1.1 * sc_),
+                                                      (0.45 * sc_, 1.75 * sc_), (0.28 * sc_, 1.95 * sc_), (0.34 * sc_, 2.1 * sc_), (0.0, 2.1 * sc_)], segs=9)
                 elif kind < 0.42:
                     b.box(straw, (x0 + x1) / 2, cy, floor + 0.15, x1 - x0 - 1, abs(rooms[-1]["sy"]) - 1, 0.3)
-                    for k in range(rnd.randint(2, 4)):
-                        b.box(straw, x0 + 2 + rnd.random() * (x1 - x0 - 4), cy + (rnd.random() - 0.5) * 6,
-                              floor + 1.2, 3, 2, 2.4, rz=rnd.random() * 0.5)
+                    for k in range(rnd.randint(3, 6)):
+                        sx_ = x0 + 2 + rnd.random() * (x1 - x0 - 4)
+                        sy_ = cy + (rnd.random() - 0.5) * 6
+                        b.lathe(sack, sx_, sy_, floor + 0.3, [(0.0, 0), (0.9, 0.05), (1.05, 0.6), (0.95, 1.4), (0.55, 1.9), (0.2, 2.15), (0.0, 2.2)], segs=7, squash=0.75)
+        # hanging clay lamps over the aisle (illustrative: the text mentions none)
+        for (lx, ly, lz) in LAMPS:
+            if abs(lz - (floor + LAMP_H)) < 0.01:
+                b.lathe(clay, lx, ly, lz - 0.35, [(0.0, 0), (0.35, 0.05), (0.42, 0.22), (0.12, 0.3), (0.0, 0.3)], segs=10)
+                b.lathe(lamp, lx, ly, lz - 0.05, [(0.0, 0), (0.08, 0.05), (0.04, 0.3), (0.0, 0.36)], segs=6)
+                b.box(timber, lx, ly, (lz + top) / 2 + 0.1, 0.06, 0.06, top - lz - 0.2)
         # ramps between levels (reconstruction)
         if d < 2:
             rx = 120 if d == 0 else -120
@@ -386,6 +515,10 @@ def build():
           hx1 - hx0 - 1, 0.5, 0.4, rx=-slope)
     b.finish(origin=((hx0 + hx1) / 2, 0.0, H + ROOF_RISE + 0.5))
 
+    add_lightmap_uvs()
+    if bake:
+        bake_lightmaps()
+
     os.makedirs(os.path.dirname(OUT_GLB), exist_ok=True)
     os.makedirs(os.path.dirname(OUT_JSON), exist_ok=True)
     bpy.ops.export_scene.gltf(
@@ -399,7 +532,8 @@ def build():
     layout = dict(
         units="cubit",
         L=L, B=B, H=H, decks=DECKS, wallTop=WALL_TOP, roofRise=ROOF_RISE, waterline=WATERLINE,
-        door=DOOR, hatch=HATCH, aisle=AISLE, stall=STALL,
+        door=DOOR, hatch=HATCH, aisle=AISLE, stall=STALL, lamps=LAMPS,
+        lightmaps=sorted(LIGHTMAPS), lightmapScale=LM_SCALE,
         rooms=rooms,
         note="Blender Z-up coordinates (x length, y width, z height). The glb is Y-up: (x, z, -y).",
     )
@@ -410,4 +544,5 @@ def build():
 
 
 if __name__ == "__main__":
-    build()
+    # --bake also bakes the lightmaps (Cycles, CPU: about 15 minutes)
+    build(bake="--bake" in sys.argv)

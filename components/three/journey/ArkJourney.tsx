@@ -150,6 +150,7 @@ export default function ArkJourney({
         uInk: { value: new THREE.Color("#07080a") },
         uFog: { value: fogColor },
         uCamera: { value: new THREE.Vector3() },
+        uArkInv: { value: new THREE.Matrix4() },
       };
       const spacing = small ? 6 : 3.6;
       const span = 1500;
@@ -210,6 +211,38 @@ export default function ArkJourney({
           mesh.material = Array.isArray(mesh.material) ? mats : mats[0];
         });
       };
+      // baked light (Blender Cycles): lamps, the light from the opening, soft shadows
+      const texLoader = new THREE.TextureLoader();
+      const lightmaps = await Promise.all(
+        (layout.lightmaps || []).map((name: string) =>
+          texLoader
+            .loadAsync(`/models/lightmaps/${name}.webp`)
+            .then((tex) => {
+              tex.flipY = false;
+              tex.channel = 1;
+              tex.colorSpace = THREE.SRGBColorSpace;
+              return [name, tex] as const;
+            })
+            .catch(() => null),
+        ),
+      );
+      const baked = lightmaps.filter(Boolean).length > 0;
+      for (const entry of lightmaps) {
+        if (!entry) continue;
+        const [name, tex] = entry;
+        byName(name)?.traverse((o) => {
+          const mesh = o as import("three").Mesh;
+          if (!mesh.isMesh || !mesh.geometry.getAttribute("uv1")) return;
+          const apply = (m: import("three").Material) => {
+            const c = (m.userData.lm ? m : m.clone()) as import("three").MeshStandardMaterial;
+            c.lightMap = tex;
+            c.lightMapIntensity = (layout.lightmapScale || 4) * 2.2;
+            c.userData.lm = true;
+            return c;
+          };
+          mesh.material = Array.isArray(mesh.material) ? mesh.material.map(apply) : apply(mesh.material);
+        });
+      }
       clip("Hull_Starboard", [sideWorld]);
       clip("Door", [sideWorld]);
       clip("Roof", [roofWorld]);
@@ -219,6 +252,7 @@ export default function ArkJourney({
         const mesh = o as import("three").Mesh;
         if (mesh.isMesh) mesh.frustumCulled = true;
       });
+      if (disposed) return;
       const door = byName("Door");
       const hatch = byName("Hatch");
 
@@ -280,6 +314,23 @@ export default function ArkJourney({
         ark.add(l);
         return l;
       });
+
+      // dust hanging in the lamplight around the viewer
+      const DUST = small ? 300 : 900;
+      const dustPos = new Float32Array(DUST * 3);
+      const dustRand = new Float32Array(DUST * 4);
+      for (let i = 0; i < DUST; i++) dustPos.set([(Math.random() - 0.5) * 40, (Math.random() - 0.5) * 9, (Math.random() - 0.5) * 30], i * 3);
+      for (let i = 0; i < dustRand.length; i++) dustRand[i] = Math.random() * 0.35;
+      const dustGeo = new THREE.BufferGeometry();
+      dustGeo.setAttribute("position", new THREE.BufferAttribute(dustPos, 3));
+      dustGeo.setAttribute("aRand", new THREE.BufferAttribute(dustRand, 4));
+      const dustU = { uTime: { value: 0 }, uPixelRatio: { value: pixelRatio * 0.45 }, uOpacity: { value: 0 }, uColor: { value: new THREE.Color(1.0, 0.8, 0.55) } };
+      const dust = new THREE.Points(
+        dustGeo,
+        new THREE.ShaderMaterial({ uniforms: dustU, vertexShader: moteVertex, fragmentShader: moteFragment, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
+      );
+      dust.frustumCulled = false;
+      scene.add(dust);
 
       // the dove (Gen 8:8–12)
       const doveGeo = new THREE.BufferGeometry();
@@ -440,12 +491,12 @@ export default function ArkJourney({
         // lights inside
         const interior = k((s) => s.lamp);
         lantern.position.copy(camPos).add(new THREE.Vector3(0, -1.6, 0));
-        lantern.intensity = 55 * interior;
+        lantern.intensity = (baked ? 6 : 55) * interior;
         scene.environmentIntensity = mix(0.5, 0.02, interior);
         moon.intensity = mix(2.4, 0.5, interior);
         moteU.uOpacity.value = interior * (0.35 + weight("creatures") * 0.65);
         peopleU.uOpacity.value = interior * weight("eight") * 1.0;
-        deckLights.forEach((l) => (l.intensity = 150 * cut));
+        deckLights.forEach((l) => (l.intensity = (baked ? 0 : 150) * cut));
         dimMat.opacity = weight("measure");
         bandMat.opacity = 0.12 + interior * 0.25;
         (scene.fog as import("three").FogExp2).density = mix(0.0009, 0.004, interior);
@@ -465,6 +516,7 @@ export default function ArkJourney({
         seaU.uTravel.value = travel;
         seaU.uStorm.value = storm;
         seaU.uCamera.value.copy(camera.position);
+        seaU.uArkInv.value.copy(ark.matrixWorld).invert();
         // in the cutaway the sea drops away so all three levels can be seen (a diagram, not physics)
         seaPoints.position.set(Math.round(camera.position.x / spacing) * spacing, -cut * 30, Math.round(camera.position.z / spacing) * spacing);
         seaBody.position.copy(seaPoints.position);
@@ -472,6 +524,9 @@ export default function ArkJourney({
         moteU.uTime.value = time;
         peopleU.uTime.value = time;
         doveU.uTime.value = time;
+        dustU.uTime.value = time;
+        dustU.uOpacity.value = interior * 0.5;
+        dust.position.copy(camera.position);
         sky.position.copy(camera.position);
         finish.uniforms.uTime.value = time;
         finish.uniforms.uTrans.value = trans * 0.35;

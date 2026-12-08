@@ -24,6 +24,7 @@ export const seaVertex = /* glsl */ `
   uniform vec4 uWaves[4];
   uniform float uOmega[4];
   uniform float uPixelRatio;
+  uniform mat4 uArkInv;
   attribute float aRand;
   varying float vCrest;
   varying float vFade;
@@ -44,7 +45,10 @@ export const seaVertex = /* glsl */ `
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
     float dist = -mv.z;
-    vFade = smoothstep(1500.0, 300.0, dist);
+    // no water inside the hull
+    vec3 local = (uArkInv * modelMatrix * vec4(p, 1.0)).xyz;
+    float inHull = step(abs(local.x), 151.0) * step(abs(local.z), 26.0);
+    vFade = smoothstep(1500.0, 300.0, dist) * (1.0 - inHull);
     vRand = aRand;
     gl_PointSize = min((1.2 + vCrest * 2.2 + aRand) * (260.0 / dist), 5.0) * uPixelRatio;
   }
@@ -93,9 +97,12 @@ export const seaSurfaceFragment = /* glsl */ `
   uniform vec3 uGold;
   uniform vec3 uFog;
   uniform vec3 uCamera;
+  uniform mat4 uArkInv;
   varying vec3 vWorld;
   varying float vH;
   void main() {
+    vec3 local = (uArkInv * vec4(vWorld, 1.0)).xyz;
+    if (abs(local.x) < 150.0 && abs(local.z) < 25.0) discard; // the hull keeps the water out
     vec3 col = uInk + uGold * 0.03 * smoothstep(-4.0, 6.0, vH);
     float fog = smoothstep(300.0, 1500.0, length(vWorld - uCamera));
     gl_FragColor = vec4(mix(col, uFog, fog), 1.0);

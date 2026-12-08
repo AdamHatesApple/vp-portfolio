@@ -249,7 +249,7 @@ export const JOURNAL_ENTRY_BY_SLUG_QUERY = `
     "coverImageUrl": coverImage.asset->url,
     tags,
     intro,
-    body,
+    body[]{..., _type == "image" => {..., asset->}},
     gallery[]{
       "imageUrl": asset->url
     },

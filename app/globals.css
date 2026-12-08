@@ -1,26 +1,149 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* ------------------------------------------------------------------ */
+/* BTTB design tokens — "living manuscript"                           */
+/* ------------------------------------------------------------------ */
+@theme {
+  --color-ink: #0e0d0b;
+  --color-ink-soft: #1a1814;
+  --color-paper: #f1ebdf;
+  --color-paper-deep: #e6dccb;
+  --color-rubric: #b3361f;
+  --color-gold: #c6a25a;
+  --color-stone: #8a8275;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* Font families come from next/font CSS variables, so they must stay as var() references. */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-serif: var(--font-display), "Times New Roman", serif;
+  --font-sans: var(--font-ui), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/* The page colour follows whichever section is in view (see ToneController). */
+:root {
+  --bg: var(--color-ink);
+  --fg: var(--color-paper);
+  --muted: color-mix(in oklab, var(--fg) 58%, var(--bg));
+  --line: color-mix(in oklab, var(--fg) 16%, var(--bg));
+}
+:root[data-tone="paper"] {
+  --bg: var(--color-paper);
+  --fg: var(--color-ink);
+}
+
+html {
+  background: var(--bg);
+  color: var(--fg);
+  transition: background-color 0.9s var(--ease-out-expo), color 0.9s var(--ease-out-expo);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: var(--color-rubric);
+  color: var(--color-paper);
+}
+
+/* Fine paper grain over the whole site */
+.grain::after {
+  content: "";
+  pointer-events: none;
+  position: fixed;
+  inset: -50%;
+  z-index: 70;
+  opacity: 0.07;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation: grain 8s steps(10) infinite;
+}
+@keyframes grain {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-3%, 2%); }
+  40% { transform: translate(2%, -3%); }
+  60% { transform: translate(-2%, -1%); }
+  80% { transform: translate(3%, 2%); }
+}
+
+.text-muted { color: var(--muted); }
+.border-line { border-color: var(--line); }
+
+/* Section label: small caps with a rubric rule, as in old manuscripts */
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-family: var(--font-sans);
+  font-size: 0.7rem;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.label::before {
+  content: "";
+  width: 2rem;
+  height: 1px;
+  background: var(--color-rubric);
+}
+
+/* Drop cap for long-form text */
+.drop-cap > p:first-of-type::first-letter {
+  float: left;
+  font-family: var(--font-serif);
+  font-size: 4.6em;
+  line-height: 0.82;
+  padding: 0.08em 0.12em 0 0;
+  color: var(--color-rubric);
+}
+
+/* Scroll-driven reveal (CSS only; Baseline in all major browsers since Oct 2026) */
+@supports (animation-timeline: view()) {
+  .reveal {
+    animation: reveal linear both;
+    animation-timeline: view();
+    animation-range: entry 0% cover 30%;
+  }
+  .parallax {
+    animation: parallax linear both;
+    animation-timeline: view();
+    animation-range: cover 0% cover 100%;
+  }
+}
+@keyframes reveal {
+  from { opacity: 0; transform: translateY(2.5rem); filter: blur(6px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+@keyframes parallax {
+  from { transform: translateY(-8%) scale(1.12); }
+  to { transform: translateY(8%) scale(1.12); }
+}
+
+/* Endless marquee */
+.marquee {
+  animation: marquee 38s linear infinite;
+}
+@keyframes marquee {
+  to { transform: translateX(-50%); }
+}
+
+/* Hide the native cursor only where the custom one is active */
+@media (pointer: fine) {
+  html.has-cursor, html.has-cursor a, html.has-cursor button { cursor: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+  .reveal, .parallax { animation: none !important; }
+  html.has-cursor, html.has-cursor a, html.has-cursor button { cursor: auto; }
 }

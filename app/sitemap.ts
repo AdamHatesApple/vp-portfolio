@@ -1,20 +1,25 @@
 import type { MetadataRoute } from "next";
 import { sanityFetch } from "../sanity/lib/client";
 import { JOURNAL_ENTRIES_QUERY, PROJECTS_QUERY } from "../sanity/lib/queries";
+import { PAGE_SLUGS_QUERY } from "../sanity/lib/site";
 import type { JournalListItem, ProjectListItem } from "../sanity/lib/types";
 
 const siteUrl = "https://bttbmovement.com";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [projects, journalEntries] = await Promise.all([
+  const [projects, journalEntries, pages] = await Promise.all([
     sanityFetch<ProjectListItem[]>({
       query: PROJECTS_QUERY,
       revalidate: 0,
-    }),
+    }).catch(() => [] as ProjectListItem[]),
     sanityFetch<JournalListItem[]>({
       query: JOURNAL_ENTRIES_QUERY,
       revalidate: 0,
-    }),
+    }).catch(() => [] as JournalListItem[]),
+    sanityFetch<Array<{ slug: string; _updatedAt?: string }>>({
+      query: PAGE_SLUGS_QUERY,
+      revalidate: 0,
+    }).catch(() => [] as Array<{ slug: string; _updatedAt?: string }>),
   ]);
 
   const staticRoutes: MetadataRoute.Sitemap = [
@@ -43,10 +48,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.85,
     },
     {
-      url: `${siteUrl}/my-album`,
+      url: `${siteUrl}/bible`,
       lastModified: new Date(),
-      changeFrequency: "weekly",
-      priority: 0.8,
+      changeFrequency: "monthly",
+      priority: 0.85,
     },
   ];
 
@@ -64,5 +69,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.75,
   }));
 
-  return [...staticRoutes, ...projectRoutes, ...journalRoutes];
+  const pageRoutes: MetadataRoute.Sitemap = (pages || [])
+    .filter((page) => page.slug !== "about")
+    .map((page) => ({
+      url: `${siteUrl}/${page.slug}`,
+      lastModified: page._updatedAt ? new Date(page._updatedAt) : new Date(),
+      changeFrequency: "monthly",
+      priority: 0.7,
+    }));
+
+  return [...staticRoutes, ...pageRoutes, ...projectRoutes, ...journalRoutes];
 }

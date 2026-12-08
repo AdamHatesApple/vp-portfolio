@@ -1,11 +1,27 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono, Noto_Serif } from "next/font/google";
+import { EB_Garamond, Geist_Mono, Inter, Noto_Serif } from "next/font/google";
 import "./globals.css";
-import SiteNavigation from "../components/site/SiteNavigation";
+import Cursor from "../components/motion/Cursor";
+import ScrollProgress from "../components/motion/ScrollProgress";
+import SmoothScroll from "../components/motion/SmoothScroll";
+import ToneController from "../components/motion/ToneController";
+import Footer from "../components/site/Footer";
+import Header from "../components/site/Header";
+import RouteGate from "../components/site/RouteGate";
+import { getSettings } from "../sanity/lib/site";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+// Display serif with Greek support, for headings and scripture
+const display = EB_Garamond({
+  variable: "--font-display",
+  subsets: ["latin", "latin-ext", "greek", "greek-ext"],
+  style: ["normal", "italic"],
+  display: "swap",
+});
+
+const ui = Inter({
+  variable: "--font-ui",
   subsets: ["latin"],
+  display: "swap",
 });
 
 const geistMono = Geist_Mono({
@@ -13,6 +29,7 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+// Kept for the Greek reading tools under /bible
 const greekSerif = Noto_Serif({
   variable: "--font-greek-serif",
   subsets: ["greek", "greek-ext"],
@@ -20,65 +37,58 @@ const greekSerif = Noto_Serif({
   display: "swap",
 });
 
-export const metadata: Metadata = {
-  metadataBase: new URL("https://bttbmovement.com"),
+const FULLSCREEN_APPS = ["/studio", "/greek-letter-game", "/greek-blocks"];
 
-  title: {
-    default: "BTTB MOVEMENT",
-    template: "%s | BTTB MOVEMENT",
-  },
-
-  description:
-    "BTTB MOVEMENT is a cinematic portfolio focused on virtual production, cinematography, visual storytelling, works, journals, and image archives.",
-
-  applicationName: "BTTB MOVEMENT",
-
-  alternates: {
-    canonical: "/",
-  },
-
-  openGraph: {
-    type: "website",
-    url: "https://bttbmovement.com",
-    siteName: "BTTB MOVEMENT",
-    title: "BTTB MOVEMENT",
-    description:
-      "A cinematic portfolio focused on virtual production, cinematography, visual storytelling, works, journals, and image archives.",
-    locale: "en_US",
-  },
-
-  twitter: {
-    card: "summary",
-    title: "BTTB MOVEMENT",
-    description:
-      "A cinematic portfolio focused on virtual production, cinematography, visual storytelling, works, journals, and image archives.",
-  },
-
-  robots: {
-    index: true,
-    follow: true,
-    googleBot: {
+export async function generateMetadata(): Promise<Metadata> {
+  const settings = await getSettings();
+  return {
+    metadataBase: new URL("https://bttbmovement.com"),
+    title: { default: settings.siteTitle, template: `%s | ${settings.siteTitle}` },
+    description: settings.seoDescription,
+    applicationName: settings.siteTitle,
+    alternates: { canonical: "/" },
+    openGraph: {
+      type: "website",
+      url: "https://bttbmovement.com",
+      siteName: settings.siteTitle,
+      title: settings.siteTitle,
+      description: settings.seoDescription,
+      locale: "en_US",
+    },
+    twitter: { card: "summary_large_image", title: settings.siteTitle, description: settings.seoDescription },
+    robots: {
       index: true,
       follow: true,
-      "max-image-preview": "large",
-      "max-snippet": -1,
-      "max-video-preview": -1,
+      googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 },
     },
-  },
-};
+  };
+}
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const settings = await getSettings();
+
   return (
-    <html lang="en" className="scroll-smooth">
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} ${greekSerif.variable} bg-black text-white antialiased selection:bg-white selection:text-black`}
-      >
-        <SiteNavigation />
-        <div className="pb-24 md:pb-0">{children}</div>
+    <html
+      lang="en"
+      data-tone="ink"
+      data-scroll-behavior="smooth"
+      className={`${display.variable} ${ui.variable} ${geistMono.variable} ${greekSerif.variable}`}
+    >
+      <body className="grain antialiased">
+        <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[200] focus:bg-paper focus:px-4 focus:py-2 focus:text-ink">
+          Skip to content
+        </a>
+        <SmoothScroll />
+        <ToneController />
+        <RouteGate hideOn={FULLSCREEN_APPS}>
+          <ScrollProgress />
+          <Cursor />
+          <Header siteTitle={settings.siteTitle} navigation={settings.navigation} email={settings.email} />
+        </RouteGate>
+        <div id="main">{children}</div>
+        <RouteGate hideOn={FULLSCREEN_APPS}>
+          <Footer settings={settings} />
+        </RouteGate>
       </body>
     </html>
   );

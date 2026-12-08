@@ -30,6 +30,21 @@ export const heroSection = defineType({
     }),
     defineField({name: 'subtitle', title: 'Subtitle', type: 'text', rows: 3}),
     defineField({name: 'verse', title: 'Verse', type: 'verse'}),
+    defineField({
+      name: 'scene',
+      title: 'Moving background',
+      type: 'string',
+      description: 'An endless animated scene behind the title.',
+      options: {
+        list: [
+          {title: "Noah's Ark in the Flood (Genesis 6–8, move the mouse for wind)", value: 'ark'},
+          {title: 'River of the Word (Greek letters of John 1:1)', value: 'word'},
+          {title: 'None (use the image below, or plain)', value: 'none'},
+        ],
+        layout: 'radio',
+      },
+      initialValue: 'ark',
+    }),
     defineField({name: 'image', title: 'Image', type: 'image', options: {hotspot: true}}),
     defineField({
       name: 'buttons',

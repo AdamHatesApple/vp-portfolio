@@ -1,25 +1,24 @@
-import HomePageClient from "../components/home/HomePageClient";
+import type { Metadata } from "next";
+import SectionRenderer from "../components/sections/SectionRenderer";
 import OrganizationJsonLd from "../components/seo/OrganizationJsonLd";
 import WebSiteJsonLd from "../components/seo/WebSiteJsonLd";
-import { sanityFetch } from "../sanity/lib/client";
-import { SITE_SETTINGS_QUERY } from "../sanity/lib/queries";
-import type { SiteSettings } from "../sanity/lib/types";
+import { getHomePage, getSettings } from "../sanity/lib/site";
 
+// Content is edited in Sanity and should appear right after publishing.
 export const dynamic = "force-dynamic";
-export const revalidate = 0;
+
+export async function generateMetadata(): Promise<Metadata> {
+  const [home, settings] = await Promise.all([getHomePage(), getSettings()]);
+  return { description: home.seoDescription || settings.seoDescription, alternates: { canonical: "/" } };
+}
 
 export default async function Page() {
-  const siteSettings =
-    (await sanityFetch<SiteSettings>({
-      query: SITE_SETTINGS_QUERY,
-      revalidate: 0,
-    })) ?? null;
-
+  const [home, settings] = await Promise.all([getHomePage(), getSettings()]);
   return (
-    <>
+    <main>
       <OrganizationJsonLd />
       <WebSiteJsonLd />
-      <HomePageClient siteSettings={siteSettings} />
-    </>
+      <SectionRenderer sections={home.sections || []} settings={settings} />
+    </main>
   );
 }

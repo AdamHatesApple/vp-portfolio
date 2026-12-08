@@ -1,0 +1,38 @@
+# 웹사이트 직접 관리하기 (Sanity Studio)
+
+주소: `https://bttbmovement.com/studio` 에서 로그인합니다. 고친 뒤 오른쪽 아래 **Publish** 를 누르면 사이트에 바로 반영됩니다.
+
+## 왼쪽 메뉴
+
+| 메뉴 | 무엇을 바꾸나 |
+| --- | --- |
+| **Home Page** | 첫 화면. 섹션을 추가·삭제하고 끌어서 순서를 바꿉니다. |
+| **Site Settings** | 사이트 이름, 상단 메뉴(Menu), 이메일, 인스타그램, 푸터 문구, 검색엔진 설명 |
+| **Pages** | 새 페이지 만들기. Address 에 `about` 을 넣으면 bttbmovement.com/about 이 됩니다. |
+| **Works** | 작품(프로젝트). 목록과 상세 페이지가 자동으로 만들어집니다. |
+| **Journal** | 글. 목록, 상세, 홈의 "최신 글" 섹션에 자동으로 나옵니다. |
+| **My Album** | 앨범 사진 |
+
+## 섹션 종류 (Home Page 와 Pages 공통)
+
+- **Opening (hero)**: 큰 제목, 부제, 성경 구절, 배경 이미지, 버튼 최대 3개
+- **Text**: 제목과 본문. 첫 글자가 붉은 장식 대문자로 나옵니다.
+- **Verse / quotation**: 스크롤하면 한 단어씩 밝아지는 큰 인용문
+- **Latest works / Latest journal entries**: 최신 항목을 자동으로 보여줍니다. 개수만 정하면 됩니다.
+- **Cards (links to pages)**: 다른 페이지로 들어가는 카드 묶음
+- **Image**: 스크롤에 따라 천천히 움직이는 큰 이미지
+- **Contact**: 이메일과 인스타그램(Site Settings 값)을 크게 보여줍니다.
+
+## 자주 하는 일
+
+- **메뉴에 링크 추가**: Site Settings → Menu → Add item → Label 과 Where it goes(`/works`, `/about`, `/#contact`, 또는 `https://...`).
+- **어떤 섹션으로 바로 이동하는 링크**: 섹션의 Anchor id 에 `contact` 처럼 적고, 링크는 `/#contact`.
+- **About 페이지 바꾸기**: Pages 에서 새 페이지를 만들고 Address 를 `about` 으로. 만들기 전까지는 예전 About 문구가 대신 보입니다.
+- **Home Page 가 비어 있으면** 예전 Site Settings 문구로 만든 기본 홈이 보입니다. Home Page 에 섹션을 하나라도 넣고 Publish 하면 그때부터 Home Page 내용이 쓰입니다.
+
+## 디자인 규칙 (개발자용)
+
+- 색: 먹색 `#0e0d0b`, 종이색 `#f1ebdf`, 루브리카 레드 `#b3361f`, 금색 `#c6a25a` (`app/globals.css`)
+- 서체: EB Garamond(제목·성경, 그리스어 지원), Inter(본문 UI)
+- 각 섹션의 `data-tone="ink|paper"` 가 화면 중앙에 오면 페이지 전체 색이 그 톤으로 바뀝니다 (`components/motion/ToneController.tsx`).
+- 모든 애니메이션은 기기의 "동작 줄이기" 설정을 따릅니다.

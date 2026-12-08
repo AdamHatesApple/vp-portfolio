@@ -1,0 +1,224 @@
+import {defineArrayMember, defineField, defineType} from 'sanity'
+
+const label = defineField({
+  name: 'label',
+  title: 'Small label',
+  type: 'string',
+  description: 'Short word shown above the heading, e.g. "About".',
+})
+
+const heading = defineField({name: 'heading', title: 'Heading', type: 'string'})
+
+const anchor = defineField({
+  name: 'anchor',
+  title: 'Anchor id (optional)',
+  type: 'slug',
+  description: 'Lets a menu link jump here, e.g. "contact" makes /#contact work.',
+})
+
+export const heroSection = defineType({
+  name: 'heroSection',
+  title: 'Opening (hero)',
+  type: 'object',
+  fields: [
+    defineField({name: 'eyebrow', title: 'Small line above the title', type: 'string'}),
+    defineField({
+      name: 'title',
+      title: 'Title',
+      type: 'string',
+      validation: (rule) => rule.required(),
+    }),
+    defineField({name: 'subtitle', title: 'Subtitle', type: 'text', rows: 3}),
+    defineField({name: 'verse', title: 'Verse', type: 'verse'}),
+    defineField({name: 'image', title: 'Image', type: 'image', options: {hotspot: true}}),
+    defineField({
+      name: 'buttons',
+      title: 'Buttons',
+      type: 'array',
+      of: [defineArrayMember({type: 'link'})],
+      validation: (rule) => rule.max(3),
+    }),
+  ],
+  preview: {
+    select: {title: 'title', media: 'image'},
+    prepare: ({title, media}) => ({title: title || 'Opening', subtitle: 'Opening (hero)', media}),
+  },
+})
+
+export const textSection = defineType({
+  name: 'textSection',
+  title: 'Text',
+  type: 'object',
+  fields: [
+    label,
+    heading,
+    defineField({name: 'body', title: 'Text', type: 'blockContent'}),
+    defineField({
+      name: 'tags',
+      title: 'Keywords (optional)',
+      type: 'array',
+      of: [defineArrayMember({type: 'string'})],
+      options: {layout: 'tags'},
+    }),
+    anchor,
+  ],
+  preview: {
+    select: {title: 'heading', label: 'label'},
+    prepare: ({title, label}) => ({title: title || label || 'Text', subtitle: 'Text'}),
+  },
+})
+
+export const verseSection = defineType({
+  name: 'verseSection',
+  title: 'Verse / quotation',
+  type: 'object',
+  fields: [
+    defineField({name: 'text', title: 'Text', type: 'text', rows: 4, validation: (r) => r.required()}),
+    defineField({name: 'reference', title: 'Reference or author', type: 'string'}),
+    defineField({name: 'note', title: 'Note (optional)', type: 'text', rows: 2}),
+  ],
+  preview: {
+    select: {title: 'text', subtitle: 'reference'},
+    prepare: ({title, subtitle}) => ({title, subtitle: `Verse · ${subtitle || ''}`}),
+  },
+})
+
+export const featuredWorksSection = defineType({
+  name: 'featuredWorksSection',
+  title: 'Latest works',
+  type: 'object',
+  description: 'Shows the newest entries from "Works" automatically.',
+  fields: [
+    label,
+    heading,
+    defineField({name: 'intro', title: 'Intro', type: 'text', rows: 3}),
+    defineField({
+      name: 'limit',
+      title: 'How many to show',
+      type: 'number',
+      initialValue: 3,
+      validation: (rule) => rule.min(1).max(12),
+    }),
+    defineField({name: 'buttonLabel', title: 'Button label', type: 'string', initialValue: 'All works'}),
+  ],
+  preview: {
+    select: {title: 'heading'},
+    prepare: ({title}) => ({title: title || 'Latest works', subtitle: 'Latest works (automatic)'}),
+  },
+})
+
+export const featuredJournalSection = defineType({
+  name: 'featuredJournalSection',
+  title: 'Latest journal entries',
+  type: 'object',
+  description: 'Shows the newest entries from "Journal" automatically.',
+  fields: [
+    label,
+    heading,
+    defineField({name: 'intro', title: 'Intro', type: 'text', rows: 3}),
+    defineField({
+      name: 'limit',
+      title: 'How many to show',
+      type: 'number',
+      initialValue: 3,
+      validation: (rule) => rule.min(1).max(12),
+    }),
+    defineField({name: 'buttonLabel', title: 'Button label', type: 'string', initialValue: 'All entries'}),
+  ],
+  preview: {
+    select: {title: 'heading'},
+    prepare: ({title}) => ({title: title || 'Latest journal entries', subtitle: 'Journal (automatic)'}),
+  },
+})
+
+export const cardGridSection = defineType({
+  name: 'cardGridSection',
+  title: 'Cards (links to pages)',
+  type: 'object',
+  fields: [
+    label,
+    heading,
+    defineField({name: 'intro', title: 'Intro', type: 'text', rows: 3}),
+    defineField({
+      name: 'cards',
+      title: 'Cards',
+      type: 'array',
+      of: [
+        defineArrayMember({
+          type: 'object',
+          name: 'card',
+          fields: [
+            defineField({name: 'kicker', title: 'Small label', type: 'string'}),
+            defineField({name: 'title', title: 'Title', type: 'string', validation: (r) => r.required()}),
+            defineField({name: 'description', title: 'Description', type: 'text', rows: 3}),
+            defineField({name: 'image', title: 'Image', type: 'image', options: {hotspot: true}}),
+            defineField({name: 'link', title: 'Link', type: 'link'}),
+          ],
+          preview: {select: {title: 'title', subtitle: 'link.href', media: 'image'}},
+        }),
+      ],
+    }),
+    anchor,
+  ],
+  preview: {
+    select: {title: 'heading', cards: 'cards'},
+    prepare: ({title, cards}) => ({
+      title: title || 'Cards',
+      subtitle: `Cards · ${Array.isArray(cards) ? cards.length : 0}`,
+    }),
+  },
+})
+
+export const imageSection = defineType({
+  name: 'imageSection',
+  title: 'Image',
+  type: 'object',
+  fields: [
+    defineField({name: 'image', title: 'Image', type: 'image', options: {hotspot: true}, validation: (r) => r.required()}),
+    defineField({name: 'alt', title: 'Description for screen readers', type: 'string'}),
+    defineField({name: 'caption', title: 'Caption', type: 'string'}),
+    defineField({
+      name: 'width',
+      title: 'Width',
+      type: 'string',
+      options: {list: [{title: 'Text width', value: 'narrow'}, {title: 'Full width', value: 'wide'}], layout: 'radio'},
+      initialValue: 'wide',
+    }),
+  ],
+  preview: {
+    select: {title: 'caption', media: 'image'},
+    prepare: ({title, media}) => ({title: title || 'Image', subtitle: 'Image', media}),
+  },
+})
+
+export const contactSection = defineType({
+  name: 'contactSection',
+  title: 'Contact',
+  type: 'object',
+  description: 'Email and Instagram come from Site Settings.',
+  fields: [label, heading, defineField({name: 'body', title: 'Text', type: 'text', rows: 4}), anchor],
+  preview: {
+    select: {title: 'heading'},
+    prepare: ({title}) => ({title: title || 'Contact', subtitle: 'Contact'}),
+  },
+})
+
+export const sectionTypes = [
+  heroSection,
+  textSection,
+  verseSection,
+  featuredWorksSection,
+  featuredJournalSection,
+  cardGridSection,
+  imageSection,
+  contactSection,
+]
+
+/** The list of sections an editor can add to a page, in menu order. */
+export const sectionsField = defineField({
+  name: 'sections',
+  title: 'Sections',
+  description: 'Add, remove and drag sections to change the page. Order here is the order on the site.',
+  type: 'array',
+  of: sectionTypes.map((t) => defineArrayMember({type: t.name})),
+})

@@ -269,7 +269,7 @@ function legacyHome(raw: RawSettings): Section[] {
             text: 'The length of the ark shall be three hundred cubits, the breadth of it fifty cubits, and the height of it thirty cubits.',
             reference: 'Genesis 6:15',
           },
-          note: 'The shape of the roof is not described in the text.',
+          note: 'The text gives only the dimensions. The ship-like hull, the bow fin, the skeg under the stern and the skylight along the roof follow the Ark Encounter reconstruction (Answers in Genesis, Kentucky, 2016), one interpretation among many.',
         },
         {
           _key: 'door',

@@ -5,6 +5,8 @@ import { useRef } from "react";
 import type { HeroSectionData } from "../../sanity/lib/site";
 import { sizedImage } from "../../sanity/lib/site";
 import SplitReveal from "../motion/SplitReveal";
+import ArkStorm from "../three/ArkStorm";
+import WordRiver from "../three/WordRiver";
 import Button from "../site/Button";
 
 const ease = [0.16, 1, 0.3, 1] as const;
@@ -25,6 +27,10 @@ export default function HeroSection({ data }: { data: HeroSectionData }) {
   const glow = useMotionTemplate`radial-gradient(38rem circle at ${sx}% ${sy}%, rgba(198,162,90,0.18), transparent 60%)`;
 
   const imageUrl = sizedImage(data.image?.url, 2200);
+  // Older documents have no value yet: show the ark by default
+  const scene = data.scene || "ark";
+  const showScene = scene !== "none";
+  const sceneOpacity = useTransform(scrollYProgress, [0, 0.8], [1, 0.25]);
 
   return (
     <section
@@ -44,16 +50,24 @@ export default function HeroSection({ data }: { data: HeroSectionData }) {
           <div className="absolute inset-0 bg-gradient-to-t from-ink via-ink/60 to-ink/20" />
         </motion.div>
       )}
+      {showScene && (
+        <motion.div className="pointer-events-none absolute inset-0 -z-10" style={{ opacity: sceneOpacity }}>
+          {scene === "ark" ? <ArkStorm className="absolute inset-0" /> : <WordRiver className="absolute inset-0" />}
+          {/* Keeps the title readable over the moving letters */}
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_15%_70%,rgba(14,13,11,0.7),transparent_55%)]" />
+          <div className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-ink to-transparent" />
+        </motion.div>
+      )}
       <motion.div aria-hidden className="pointer-events-none absolute inset-0 -z-10" style={{ backgroundImage: glow }} />
 
-      {/* Giant Greek word drifting behind the title */}
-      <motion.div
+      {/* Giant Greek words drifting behind the title (only without the 3D scene) */}
+      {!showScene && <motion.div
         aria-hidden
         className="pointer-events-none absolute left-0 top-[18%] -z-10 whitespace-nowrap font-serif text-[34vw] leading-none text-transparent [-webkit-text-stroke:1px_rgba(241,235,223,0.09)]"
         style={{ x: logosX }}
       >
         Ἐν ἀρχῇ ἦν ὁ λόγος
-      </motion.div>
+      </motion.div>}
 
       <motion.div className="mx-auto w-full max-w-7xl" style={{ y: titleY, opacity: fade }}>
         {data.eyebrow && (
@@ -117,6 +131,21 @@ export default function HeroSection({ data }: { data: HeroSectionData }) {
           )}
         </div>
       </motion.div>
+
+      {scene === "ark" && (
+        <motion.p
+          aria-hidden
+          className="absolute right-6 top-24 hidden max-w-[14rem] text-right text-[10px] uppercase leading-5 tracking-[0.3em] text-muted sm:right-10 md:block"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ delay: 2.4, duration: 1.2 }}
+        >
+          Move to stir the wind
+          <br />
+          Click for lightning
+          <span className="mt-2 block font-serif text-xs normal-case tracking-normal text-gold">Genesis 7:11–12</span>
+        </motion.p>
+      )}
 
       <motion.div
         aria-hidden

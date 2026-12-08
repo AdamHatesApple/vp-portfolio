@@ -33,6 +33,7 @@ export type HeroSectionData = Base & {
   title?: string | null
   subtitle?: string | null
   verse?: {text?: string | null; reference?: string | null} | null
+  scene?: 'ark' | 'word' | 'none' | null
   image?: SanityImage
   buttons?: Link[] | null
 }

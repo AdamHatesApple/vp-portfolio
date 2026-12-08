@@ -1,0 +1,104 @@
+"use client";
+
+import { motion, useMotionValueEvent, useScroll } from "motion/react";
+import { useRef } from "react";
+import type { ArkJourneySectionData } from "../../sanity/lib/site";
+import ArkJourney from "../three/journey/ArkJourney";
+import { STOP_IDS, type StopId } from "../three/journey/stops";
+import Button from "../site/Button";
+import SplitReveal from "../motion/SplitReveal";
+
+const ease = [0.16, 1, 0.3, 1] as const;
+
+/**
+ * Scroll story through Noah's Ark. The 3D scene stays pinned while each
+ * chapter scrolls past; the camera moves to that chapter's stop.
+ */
+export default function ArkJourneySection({ data }: { data: ArkJourneySectionData }) {
+  const chapters = (data.chapters || []).filter((c) => c?.title);
+  const stops = chapters.map((c) => (STOP_IDS.includes(c.stop as StopId) ? (c.stop as StopId) : "sail"));
+  const ref = useRef<HTMLElement>(null);
+  const progress = useRef(0);
+  const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
+  useMotionValueEvent(scrollYProgress, "change", (v) => {
+    progress.current = v * Math.max(chapters.length - 1, 0);
+  });
+
+  if (!chapters.length) return null;
+  const total = String(chapters.length).padStart(2, "0");
+
+  return (
+    <section ref={ref} data-tone="ink" className="relative" style={{ height: `${chapters.length * 100}svh` }}>
+      <div className="sticky top-0 h-[100svh] overflow-hidden bg-ink">
+        <ArkJourney stops={stops} progress={progress} className="absolute inset-0" />
+        {/* keeps the text column readable */}
+        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(11,11,13,0.82)_0%,rgba(11,11,13,0.45)_38%,transparent_62%)] max-md:bg-[linear-gradient(0deg,rgba(11,11,13,0.9)_0%,rgba(11,11,13,0.5)_45%,transparent_70%)]" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-ink to-transparent" />
+      </div>
+
+      <div className="pointer-events-none absolute inset-0">
+        {chapters.map((c, i) => (
+          <article
+            key={c._key}
+            className="flex h-[100svh] items-end px-6 pb-16 pt-28 sm:px-10 md:items-center md:pb-0"
+            aria-label={c.title || undefined}
+          >
+            <motion.div
+              className="pointer-events-auto mx-auto w-full max-w-7xl"
+              initial={{ opacity: 0, y: 40 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ amount: 0.55 }}
+              transition={{ duration: 1.1, ease }}
+            >
+              <div className="max-w-xl">
+                <p className="label flex items-center gap-3">
+                  <span className="font-mono text-gold">
+                    {String(i + 1).padStart(2, "0")} / {total}
+                  </span>
+                  {c.eyebrow && <span>{c.eyebrow}</span>}
+                </p>
+                {i === 0 ? (
+                  <SplitReveal
+                    as="h1"
+                    onView={false}
+                    delay={0.4}
+                    text={c.title || ""}
+                    className="mt-6 font-serif text-[11vw] leading-[0.98] tracking-[-0.02em] sm:text-[6.4vw] lg:text-[5.2vw]"
+                  />
+                ) : (
+                  <h2 className="mt-6 font-serif text-[9vw] leading-[1] tracking-[-0.015em] sm:text-[5vw] lg:text-[3.8vw]">{c.title}</h2>
+                )}
+                {c.body && <p className="mt-6 max-w-lg text-base leading-8 text-muted sm:text-lg">{c.body}</p>}
+                {c.verse?.text && (
+                  <figure className="mt-8 max-w-md border-l border-rubric pl-5">
+                    <blockquote className="font-serif text-lg italic leading-7">“{c.verse.text}”</blockquote>
+                    {c.verse.reference && (
+                      <figcaption className="mt-3 text-[10px] uppercase tracking-[0.3em] text-gold">{c.verse.reference}</figcaption>
+                    )}
+                  </figure>
+                )}
+                {c.note && (
+                  <p className="mt-6 max-w-md text-xs leading-6 text-muted/80">
+                    <span className="mr-2 font-mono uppercase tracking-[0.2em] text-gold/80">Not in the text</span>
+                    {c.note}
+                  </p>
+                )}
+                {!!c.buttons?.length && (
+                  <div className="mt-8 flex flex-wrap gap-3">
+                    {c.buttons.map((b, k) =>
+                      b?.href && b.label ? (
+                        <Button key={b.href + k} href={b.href} variant={k === 0 ? "solid" : "ghost"}>
+                          {b.label}
+                        </Button>
+                      ) : null,
+                    )}
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}

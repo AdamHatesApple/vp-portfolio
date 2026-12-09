@@ -5,44 +5,79 @@ import { useEffect, useRef, useState } from "react";
 import { DAILY, todayIndex } from "./daily";
 
 /**
- * The /bible opening: a sea made of the Hebrew letters of Exodus 14:21–22.
- * Move over it and the letters part around the pointer; press (or tap) and the
- * whole sea divides into two walls of letters with dry ground between them
- * (Ex 14:22), and the day's verse appears at the end of the path.
+ * The /bible opening: a sea made of the letters of Exodus 14:21–22, Hebrew on the left
+ * and Greek on the right. It rolls in swells; the pointer sends waves through it. Press
+ * (or tap) and the sea divides into two walls of letters, Hebrew and Greek, with dry
+ * ground between them (Ex 14:22), and the day's verse appears at the end of the path.
  */
 
 // Exodus 14:21–22 (WLC), consonants only so each letter reads at small size
-const SOURCE =
+const SOURCE_HE =
   "ויט משה את ידו על הים ויולך יהוה את הים ברוח קדים עזה כל הלילה וישם את הים לחרבה ויבקעו המים ויבאו בני ישראל בתוך הים ביבשה והמים להם חמה מימינם ומשמאלם";
-const GLYPHS = Array.from(new Set(SOURCE.replace(/\s/g, "").split("")));
+// the same verses in the Septuagint (Greek text of Brenton's 1851 edition, public domain),
+// in capitals without accents, as the old uncial manuscripts were written
+const SOURCE_GR = (
+  "Ἐξέτεινε δὲ Μωυσῆς τὴν χεῖρα ἐπὶ τὴν θάλασσαν καὶ ὑπήγαγε Κύριος τὴν θάλασσαν ἐν ἀνέμῳ νότῳ βιαίῳ ὅλην τὴν νύκτα " +
+  "καὶ ἐποίησε τὴν θάλασσαν ξηράν καὶ ἐσχίσθη τὸ ὕδωρ καὶ εἰσῆλθον οἱ υἱοὶ Ἰσραὴλ εἰς μέσον τῆς θαλάσσης κατὰ τὸ ξηρόν " +
+  "καὶ τὸ ὕδωρ αὐτῆς τεῖχος ἐκ δεξιῶν καὶ τεῖχος ἐξ εὐωνύμων"
+)
+  .normalize("NFD")
+  .replace(/[\u0300-\u036f]/g, "")
+  .toUpperCase();
+const HE = SOURCE_HE.replace(/\s/g, "");
+const GR = SOURCE_GR.replace(/\s/g, "");
+const HE_GLYPHS = Array.from(new Set(HE.split("")));
+const GR_GLYPHS = Array.from(new Set(GR.split("")));
+const GLYPHS = [...HE_GLYPHS, ...GR_GLYPHS];
 const GRID = 8;
 const CELL = 96;
+const RIPPLES = 8;
 
 const vertexShader = /* glsl */ `
   attribute vec2 aBase;
-  attribute float aGlyph;
+  attribute float aGlyphHe;
+  attribute float aGlyphGr;
   attribute float aSeed;
   uniform float uTime;
   uniform float uCx;
   uniform float uW;
   uniform float uH;
   uniform float uFront;
-  uniform float uHover;
-  uniform float uHx;
+  uniform float uSurge;
+  uniform vec4 uRip[${RIPPLES}];
+  uniform vec2 uPtr;
+  uniform float uPtrOn;
   uniform float uPixelRatio;
   varying float vGlyph;
   varying float vAlpha;
   varying vec3 vColor;
 
+  // long swells rolling in toward the shore, with chop on top
   float wave(vec2 p, float t) {
-    return 0.32 * sin(p.x * 0.33 + t * 1.1 + p.y * 0.21)
-         + 0.22 * sin(p.y * 0.52 - t * 1.35)
-         + 0.1 * sin((p.x + p.y) * 1.3 + t * 2.1);
+    return 0.55 * sin(p.y * 0.16 + t * 0.9 + sin(p.x * 0.05) * 1.5)
+         + 0.32 * sin(p.x * 0.33 + t * 1.1 + p.y * 0.21)
+         + 0.2 * sin(p.y * 0.52 - t * 1.35 + p.x * 0.1)
+         + 0.08 * sin((p.x + p.y) * 1.3 + t * 2.1);
+  }
+  // rings sent out by the pointer: a crest that travels outward and dies away
+  float ripples(vec2 p, float t) {
+    float r = 0.0;
+    for (int i = 0; i < ${RIPPLES}; i++) {
+      vec4 q = uRip[i];
+      float age = t - q.z;
+      if (q.w <= 0.0 || age < 0.0 || age > 6.0) continue;
+      float d = distance(p, q.xy);
+      float front = age * 6.5;
+      float env = exp(-pow((d - front) / 2.6, 2.0)) * exp(-age * 0.55) / (1.0 + d * 0.06);
+      r += q.w * env * sin((d - front) * 1.35);
+    }
+    return r;
   }
 
   void main() {
     vec2 b = aBase;
-    float y = wave(b, uTime);
+    float rip = ripples(b, uTime);
+    float y = wave(b, uTime) + rip * 1.4;
     float x = b.x;
 
     // pressed: the sea divides from the shore outward to the horizon
@@ -54,29 +89,40 @@ const vertexShader = /* glsl */ `
       float k = 1.0 - a / open;           // 1 at the centre line, 0 at the edge
       x = uCx + s * (open + k * open * 0.22);
       wall = pow(k, 0.75);
-      y = wall * uH * (open / max(uW, 0.01)) + wave(b, uTime) * 0.25 + aSeed * 0.4 * wall;
+      float rise = open / max(uW, 0.01);
+      // the walls overshoot a little as they stand up, then settle and breathe
+      y = wall * uH * rise * (1.0 + uSurge * 0.25 * sin(b.y * 0.15 + uTime * 3.0))
+        + wave(b, uTime) * 0.25 + aSeed * 0.4 * wall;
+      // the pointer presses into the wall nearest it, and waves run through the walls
+      float pd = distance(vec2(x, y), uPtr);
+      float push = uPtrOn * exp(-pd * pd / 10.0) * wall;
+      x += s * (push * 1.6 + rip * 0.9 * wall);
+      y += rip * 0.5 * wall;
+      // spray torn off the top of the walls
+      float crest = smoothstep(0.82, 1.0, wall);
+      float lift = fract(aSeed * 7.3 + uTime * 0.35);
+      y += crest * lift * 2.2 * rise;
+      x -= s * crest * lift * 0.8;
     } else if (open > 0.01) {
       y += uH * 0.12 * smoothstep(open * 2.4, open, a) * (open / max(uW, 0.01));
     }
-
-    // hover: the letters near the pointer lift and part a little
-    float ha = abs(b.x - uHx);
-    float hz = smoothstep(18.0, 0.0, -b.y + 4.0) ;
-    float hk = uHover * smoothstep(3.2, 0.0, ha) * (1.0 - step(0.01, open));
-    x += sign(b.x - uHx) * hk * 1.4;
-    y += hk * 1.6 * hz;
 
     vec4 mv = modelViewMatrix * vec4(x, y, b.y, 1.0);
     gl_Position = projectionMatrix * mv;
     gl_PointSize = (26.0 + aSeed * 8.0) * uPixelRatio * (1.0 / -mv.z) * 9.0;
 
-    vGlyph = aGlyph;
+    // Hebrew on the left, Greek on the right
+    vGlyph = (b.x - uCx) < 0.0 ? aGlyphHe : aGlyphGr;
     float far = smoothstep(-150.0, -40.0, b.y);
     vAlpha = mix(0.15, 1.0, far) * (0.55 + 0.45 * aSeed);
-    float crest = clamp(y * 0.35, 0.0, 1.0);
+    float crestC = clamp(y * 0.3 + abs(rip) * 0.6, 0.0, 1.0);
     vec3 deep = vec3(0.12, 0.34, 0.42);
     vec3 foam = vec3(0.86, 0.95, 1.0);
-    vColor = mix(deep, foam, max(crest, wall * 0.85)) * (0.8 + 0.4 * hk);
+    vColor = mix(deep, foam, max(crestC, wall * 0.85));
+    if (open > 0.01 && a < open) {
+      float pd = distance(vec2(x, y), uPtr);
+      vColor += vec3(0.9, 0.75, 0.45) * uPtrOn * exp(-pd * pd / 6.0) * 0.8; // lit where touched
+    }
   }
 `;
 
@@ -118,15 +164,17 @@ const groundFragment = /* glsl */ `
   }
 `;
 
-function buildAtlas(family: string) {
+function buildAtlas(hebrew: string, greek: string) {
   const c = document.createElement("canvas");
   c.width = c.height = GRID * CELL;
   const ctx = c.getContext("2d")!;
   ctx.fillStyle = "#fff";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = `${CELL * 0.72}px ${family}`;
-  GLYPHS.forEach((g, i) => ctx.fillText(g, (i % GRID) * CELL + CELL / 2, Math.floor(i / GRID) * CELL + CELL / 2 + CELL * 0.04));
+  GLYPHS.forEach((g, i) => {
+    ctx.font = `${CELL * (i < HE_GLYPHS.length ? 0.72 : 0.66)}px ${i < HE_GLYPHS.length ? hebrew : greek}`;
+    ctx.fillText(g, (i % GRID) * CELL + CELL / 2, Math.floor(i / GRID) * CELL + CELL / 2 + CELL * 0.04);
+  });
   return c;
 }
 
@@ -152,9 +200,11 @@ export default function SeaHero() {
         import("three/examples/jsm/postprocessing/UnrealBloomPass.js"),
         import("three/examples/jsm/postprocessing/OutputPass.js"),
       ]);
-      const family = getComputedStyle(document.body).getPropertyValue("--font-hebrew").trim() || "serif";
+      const css = getComputedStyle(document.body);
+      const family = css.getPropertyValue("--font-hebrew").trim() || "serif";
+      const greekFamily = css.getPropertyValue("--font-greek-serif").trim() || "serif";
       try {
-        await document.fonts.load(`70px ${family}`, "אבג");
+        await Promise.all([document.fonts.load(`70px ${family}`, "אבג"), document.fonts.load(`70px ${greekFamily}`, "ΑΒΓ")]);
       } catch {
         /* fall back */
       }
@@ -185,24 +235,31 @@ export default function SeaHero() {
       const step = small ? 0.62 : 0.46;
       const xs = small ? 22 : 42;
       const base: number[] = [];
-      const glyph: number[] = [];
+      const glyphHe: number[] = [];
+      const glyphGr: number[] = [];
       const seed: number[] = [];
-      const letters = SOURCE.replace(/\s/g, "");
-      let li = 0;
-      for (let z = 10; z > -150; z -= step * (z < -40 ? 1.6 : 1))
+      let hi = 0;
+      let gi = 0;
+      for (let z = 10; z > -150; z -= step * (z < -40 ? 1.6 : 1)) {
+        const row: number[] = [];
         for (let x = -xs; x <= xs; x += step * (z < -40 ? 1.6 : 1)) {
           base.push(x + (Math.random() - 0.5) * step * 0.5, z + (Math.random() - 0.5) * step * 0.5);
-          glyph.push(GLYPHS.indexOf(letters[li++ % letters.length]));
           seed.push(Math.random());
+          glyphGr.push(HE_GLYPHS.length + GR_GLYPHS.indexOf(GR[gi++ % GR.length])); // Greek reads left to right
+          row.push(glyphHe.length);
+          glyphHe.push(0);
         }
+        for (let k = row.length - 1; k >= 0; k--) glyphHe[row[k]] = HE_GLYPHS.indexOf(HE[hi++ % HE.length]); // Hebrew right to left
+      }
       const N = seed.length;
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 3), 3));
       geometry.setAttribute("aBase", new THREE.BufferAttribute(new Float32Array(base), 2));
-      geometry.setAttribute("aGlyph", new THREE.BufferAttribute(new Float32Array(glyph), 1));
+      geometry.setAttribute("aGlyphHe", new THREE.BufferAttribute(new Float32Array(glyphHe), 1));
+      geometry.setAttribute("aGlyphGr", new THREE.BufferAttribute(new Float32Array(glyphGr), 1));
       geometry.setAttribute("aSeed", new THREE.BufferAttribute(new Float32Array(seed), 1));
       geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, -70), 200);
-      const atlas = new THREE.CanvasTexture(buildAtlas(family));
+      const atlas = new THREE.CanvasTexture(buildAtlas(family, greekFamily));
       atlas.flipY = false;
       const u = {
         uTime: { value: 0 },
@@ -210,8 +267,10 @@ export default function SeaHero() {
         uW: { value: 0 },
         uH: { value: small ? 7 : 9 },
         uFront: { value: 20 },
-        uHover: { value: 0 },
-        uHx: { value: 0 },
+        uSurge: { value: 0 },
+        uRip: { value: Array.from({ length: RIPPLES }, () => new THREE.Vector4(0, 0, -99, 0)) },
+        uPtr: { value: new THREE.Vector2(0, -999) },
+        uPtrOn: { value: 0 },
         uPixelRatio: { value: pixelRatio },
         uAtlas: { value: atlas },
       };
@@ -252,30 +311,53 @@ export default function SeaHero() {
       const ro = new ResizeObserver(resize);
       ro.observe(host);
 
-      // pointer → a point on the sea
+      // pointer → a point on the sea; moving it sends waves out across the letters
       const ray = new THREE.Raycaster();
       const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
       const hit = new THREE.Vector3();
       const ndc = new THREE.Vector2();
+      const look = new THREE.Vector2(); // smoothed pointer, for the camera
       let hx = 0;
-      let hoverOn = false;
+      let ptrOn = false;
+      let ripI = 0;
+      let lastRip = { x: 1e9, z: 1e9, t: -1 };
+      const now = () => u.uTime.value;
+      const ripple = (x: number, z: number, amp: number) => {
+        u.uRip.value[ripI].set(x, z, now(), amp);
+        ripI = (ripI + 1) % RIPPLES;
+        lastRip = { x, z, t: now() };
+      };
+      // wall-space pointer: where the ray meets the plane through the middle of the path
+      const wallPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 30);
       const toSea = (cx: number, cy: number) => {
         const r = host.getBoundingClientRect();
         ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
         ray.setFromCamera(ndc, camera);
-        if (ray.ray.intersectPlane(plane, hit)) hx = THREE.MathUtils.clamp(hit.x, -xs + 4, xs - 4);
+        if (ray.ray.intersectPlane(plane, hit)) {
+          hx = THREE.MathUtils.clamp(hit.x, -xs + 4, xs - 4);
+          const moved = Math.hypot(hit.x - lastRip.x, hit.z - lastRip.z);
+          if (hit.z > -120 && (moved > 3 || now() - lastRip.t > 0.6) && now() - lastRip.t > 0.12) ripple(hit.x, hit.z, openRef.current ? 0.5 : 0.9);
+        }
+        if (openRef.current && ray.ray.intersectPlane(wallPlane, hit)) u.uPtr.value.set(hit.x, hit.y);
       };
       const onMove = (e: PointerEvent) => {
-        hoverOn = true;
+        ptrOn = true;
         toSea(e.clientX, e.clientY);
       };
-      const onLeave = () => (hoverOn = false);
+      const onLeave = () => (ptrOn = false);
       let target = { cx: 0, w: 0, front: 20 };
+      let shake = 0;
       const divide = (e?: PointerEvent) => {
         if (e) toSea(e.clientX, e.clientY);
-        if (openRef.current) return;
+        if (openRef.current) {
+          if (e) ripple(hit.x, -20, 1.4); // a press on the open sea sends a surge down the walls
+          return;
+        }
         openRef.current = true;
         target = { cx: small ? 0 : hx * 0.4, w: small ? 3.4 : 5.5, front: -170 };
+        shake = 1;
+        u.uSurge.value = 1;
+        ripple(target.cx, 6, 1.6);
         setOpened(true);
       };
       host.addEventListener("pointermove", onMove);
@@ -283,6 +365,8 @@ export default function SeaHero() {
       host.addEventListener("pointerdown", divide);
       // the sea divides on its own if the visitor only watches
       const auto = window.setTimeout(() => divide(), reduced ? 0 : 9000);
+      // now and then the sea throws a swell of its own
+      let nextSwell = 1.5;
 
       let visible = true;
       const io = new IntersectionObserver(([en]) => (visible = en.isIntersecting));
@@ -296,16 +380,29 @@ export default function SeaHero() {
         const raw = Math.min(clock.getDelta(), 0.25);
         const t = clock.elapsedTime;
         u.uTime.value = reduced ? 0 : t;
-        u.uHover.value += ((hoverOn && !openRef.current ? 1 : 0) - u.uHover.value) * Math.min(raw * 4, 1);
-        u.uHx.value += (hx - u.uHx.value) * Math.min(raw * 6, 1);
+        u.uPtrOn.value += ((ptrOn && openRef.current ? 1 : 0) - u.uPtrOn.value) * Math.min(raw * 5, 1);
+        if (!reduced && t > nextSwell) {
+          ripple((Math.random() - 0.5) * xs * 1.4, -10 - Math.random() * 50, 0.6 + Math.random() * 0.5);
+          nextSwell = t + 2.5 + Math.random() * 3;
+        }
         u.uCx.value += (target.cx - u.uCx.value) * Math.min(raw * 1.5, 1);
         u.uW.value += (target.w - u.uW.value) * Math.min(raw * 1.2, 1);
         // the division runs from the shore to the horizon in about four seconds
         u.uFront.value += (target.front - u.uFront.value) * Math.min(raw * 0.55, 1);
-        // the camera walks a little way in once the way is open
+        u.uSurge.value = Math.max(0.15 * (openRef.current ? 1 : 0), u.uSurge.value - raw * 0.25);
+        shake = Math.max(0, shake - raw * 0.5);
+        look.x += (ndc.x - look.x) * Math.min(raw * 2.5, 1);
+        look.y += (ndc.y - look.y) * Math.min(raw * 2.5, 1);
+        // the camera walks a little way in once the way is open, and leans with the pointer
         const go = THREE.MathUtils.clamp((20 - u.uFront.value) / 190, 0, 1);
-        camera.position.set(u.uCx.value * go + ndc.x * 0.6 * (1 - go), 5.2 - go * 1.6, 14 - go * 10);
-        camera.lookAt(u.uCx.value * go, 0.4 + go * 1.2, -40);
+        const sh = shake * shake * 0.35;
+        camera.position.set(
+          u.uCx.value * go + look.x * (1.4 - go * 0.6) + (Math.random() - 0.5) * sh,
+          5.2 - go * 1.6 + look.y * 0.6 + (Math.random() - 0.5) * sh,
+          14 - go * 10,
+        );
+        camera.lookAt(u.uCx.value * go + look.x * 2.0, 0.4 + go * 1.2 + look.y * 1.2, -40);
+        camera.rotateZ(-look.x * 0.03);
         composer.render();
       };
       tick();
@@ -345,13 +442,20 @@ export default function SeaHero() {
 
       {/* before: the invitation */}
       <div className={`pointer-events-none absolute inset-x-0 top-[15svh] z-10 px-6 text-center transition-all duration-1000 ${opened ? "-translate-y-4 opacity-0" : "opacity-100"}`}>
-        <p lang="hbo" dir="rtl" className="text-3xl text-paper/90 sm:text-5xl" style={{ fontFamily: "var(--font-hebrew), serif" }}>
-          וַיִּבָּקְעוּ הַמָּיִם
-        </p>
-        <p className="mt-4 font-serif text-lg italic text-paper/70 sm:text-xl">and the waters were divided · Exodus 14:21</p>
+        <div className="flex flex-col items-center justify-center gap-2 sm:flex-row sm:gap-10">
+          <p lang="hbo" dir="rtl" className="text-3xl text-paper/90 sm:text-5xl" style={{ fontFamily: "var(--font-hebrew), serif" }}>
+            וַיִּבָּקְעוּ הַמָּיִם
+          </p>
+          <span aria-hidden className="hidden h-10 w-px bg-paper/25 sm:block" />
+          <p lang="grc" className="text-2xl text-paper/90 sm:text-4xl" style={{ fontFamily: "var(--font-greek-serif), serif" }}>
+            καὶ ἐσχίσθη τὸ ὕδωρ
+          </p>
+        </div>
+        <p className="mt-4 font-serif text-lg italic text-paper/70 sm:text-xl">and the waters were divided · Exodus 14:21 · Hebrew and Septuagint</p>
         <p className="mt-8 text-[11px] uppercase tracking-[0.35em] text-paper/50">
-          Touch the sea · <span lang="ko">바다를 눌러 보세요</span>
+          Move to stir the waves · press to divide the sea
         </p>
+        <p lang="ko" className="mt-2 text-xs text-paper/45">움직이면 파도가 일고, 누르면 바다가 갈라집니다</p>
       </div>
 
       {/* after: the way through, and today's word at the end of it */}

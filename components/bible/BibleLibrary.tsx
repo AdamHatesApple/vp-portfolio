@@ -1,212 +1,166 @@
 "use client";
 
 import Link from "next/link";
-import { motion, useReducedMotion } from "motion/react";
+import { animate, useInView } from "motion/react";
+import { useEffect, useRef, useState } from "react";
+import corpus from "../../data/bible/corpus.json";
+import { BOOK_GROUPS, OT_GROUPS, booksOf } from "../../lib/bible/books";
+import SplitReveal from "../motion/SplitReveal";
+import SeaHero from "./SeaHero";
 
-const groups = [
-  {
-    "title": "The Gospels",
-    "books": [
-      {
-        "greek": "Κατὰ Ματθαῖον",
-        "english": "Matthew"
-      },
-      {
-        "greek": "Κατὰ Μᾶρκον",
-        "english": "Mark"
-      },
-      {
-        "greek": "Κατὰ Λουκᾶν",
-        "english": "Luke"
-      },
-      {
-        "greek": "Κατὰ Ἰωάννην",
-        "english": "John"
-      }
-    ]
-  },
-  {
-    "title": "History",
-    "books": [
-      {
-        "greek": "Πράξεις Ἀποστόλων",
-        "english": "Acts"
-      }
-    ]
-  },
-  {
-    "title": "Pauline Letters",
-    "books": [
-      {
-        "greek": "Πρὸς Ῥωμαίους",
-        "english": "Romans"
-      },
-      {
-        "greek": "Πρὸς Κορινθίους Αʹ",
-        "english": "1 Corinthians"
-      },
-      {
-        "greek": "Πρὸς Κορινθίους Βʹ",
-        "english": "2 Corinthians"
-      },
-      {
-        "greek": "Πρὸς Γαλάτας",
-        "english": "Galatians"
-      },
-      {
-        "greek": "Πρὸς Ἐφεσίους",
-        "english": "Ephesians"
-      },
-      {
-        "greek": "Πρὸς Φιλιππησίους",
-        "english": "Philippians"
-      },
-      {
-        "greek": "Πρὸς Κολοσσαεῖς",
-        "english": "Colossians"
-      },
-      {
-        "greek": "Πρὸς Θεσσαλονικεῖς Αʹ",
-        "english": "1 Thessalonians"
-      },
-      {
-        "greek": "Πρὸς Θεσσαλονικεῖς Βʹ",
-        "english": "2 Thessalonians"
-      },
-      {
-        "greek": "Πρὸς Τιμόθεον Αʹ",
-        "english": "1 Timothy"
-      },
-      {
-        "greek": "Πρὸς Τιμόθεον Βʹ",
-        "english": "2 Timothy"
-      },
-      {
-        "greek": "Πρὸς Τίτον",
-        "english": "Titus"
-      },
-      {
-        "greek": "Πρὸς Φιλήμονα",
-        "english": "Philemon"
-      }
-    ]
-  },
-  {
-    "title": "General Letters",
-    "books": [
-      {
-        "greek": "Πρὸς Ἑβραίους",
-        "english": "Hebrews"
-      },
-      {
-        "greek": "Ἰακώβου",
-        "english": "James"
-      },
-      {
-        "greek": "Πέτρου Αʹ",
-        "english": "1 Peter"
-      },
-      {
-        "greek": "Πέτρου Βʹ",
-        "english": "2 Peter"
-      },
-      {
-        "greek": "Ἰωάννου Αʹ",
-        "english": "1 John"
-      },
-      {
-        "greek": "Ἰωάννου Βʹ",
-        "english": "2 John"
-      },
-      {
-        "greek": "Ἰωάννου Γʹ",
-        "english": "3 John"
-      },
-      {
-        "greek": "Ἰούδα",
-        "english": "Jude"
-      }
-    ]
-  },
-  {
-    "title": "Apocalypse",
-    "books": [
-      {
-        "greek": "Ἀποκάλυψις Ἰωάννου",
-        "english": "Revelation"
-      }
-    ]
-  }
+const STATS = [
+  { en: "Words", ko: "단어", n: corpus.ot.words + corpus.nt.words },
+  { en: "Verses", ko: "절", n: corpus.ot.verses + corpus.nt.verses },
+  { en: "Chapters", ko: "장", n: corpus.ot.chapters + corpus.nt.chapters },
+  { en: "Books", ko: "권", n: corpus.ot.books + corpus.nt.books },
+];
+const TESTAMENTS = [
+  { id: "ot" as const, en: "Old Testament", ko: "구약", orig: "תּוֹרָה נְבִיאִים וּכְתוּבִים", note: "Hebrew · Westminster Leningrad Codex", groups: OT_GROUPS, font: "var(--font-hebrew)", lang: "hbo" },
+  { id: "nt" as const, en: "New Testament", ko: "신약", orig: "Ἡ Καινὴ Διαθήκη", note: "Greek · Robinson-Pierpont 2018", groups: BOOK_GROUPS, font: "var(--font-greek-serif)", lang: "grc" },
 ];
 
+function CountUp({ to, delay = 0 }: { to: number; delay?: number }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const inView = useInView(ref, { once: true });
+  useEffect(() => {
+    if (!inView || !ref.current) return;
+    const el = ref.current;
+    const c = animate(0, to, { duration: 2.2, delay, ease: [0.16, 1, 0.3, 1], onUpdate: (v) => (el.textContent = Math.round(v).toLocaleString("en")) });
+    return () => c.stop();
+  }, [inView, to, delay]);
+  return <span ref={ref}>0</span>;
+}
+
+
+/** Library of the 27 books: a typographic index, each book opening into the reader. */
 export default function BibleLibrary() {
-  const reduceMotion = useReducedMotion();
-  const reveal = (delay = 0) => ({
-    initial: reduceMotion ? false : { opacity: 0, y: 48 },
-    whileInView: { opacity: 1, y: 0 },
-    viewport: { once: true, amount: 0.15 },
-    transition: { duration: reduceMotion ? 0 : 0.85, delay: reduceMotion ? 0 : delay, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] },
-  });
+  const [last, setLast] = useState<{ href: string; label: string } | null>(null);
+  const [tab, setTab] = useState<"ot" | "nt">("ot");
+  useEffect(() => {
+    try {
+      const s = JSON.parse(window.localStorage.getItem("bttb-last-chapter") || "null");
+      if (s?.href && s?.label) setLast(s);
+    } catch {}
+  }, []);
 
   return (
-    <main className="min-h-screen overflow-x-hidden bg-[#0b0b0b] text-[#f0ede6]">
-      <div className="mx-auto max-w-[1500px] px-5 pb-28 pt-28 sm:px-10 md:pt-32">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/15 pb-6 text-[10px] uppercase tracking-[0.28em] text-zinc-500">
-          <Link href="/" className="transition hover:text-white">← Back to Home</Link>
-          <span>BTTB / Scripture Library</span>
-        </div>
+    <main>
+      <SeaHero />
 
-        <header className="grid gap-10 border-b border-white/15 py-16 md:grid-cols-[1.2fr_0.8fr] md:items-end md:py-24">
-          <motion.div {...reveal()}>
-            <p className="mb-6 text-[11px] uppercase tracking-[0.4em] text-[#b9a98a]">The Bible / New Testament</p>
-            <h1 className="font-serif text-[clamp(4.5rem,12vw,11rem)] font-normal leading-[0.83] tracking-[-0.065em]">The<br /><span className="italic">Bible.</span></h1>
-          </motion.div>
-          <motion.div {...reveal(0.15)} className="max-w-md space-y-6 md:pb-2">
-            <p className="font-serif text-2xl leading-snug text-zinc-200 sm:text-3xl">Read the text. Examine the words. Follow the evidence.</p>
-            <p className="text-sm leading-7 text-zinc-400">An evolving reading and research space dedicated to the Greek New Testament, with attention to the Majority Text tradition, language, and historical context.</p>
-            <p className="border-l border-[#b9a98a]/70 pl-4 text-xs leading-6 text-[#b9a98a]">Reader foundation · Scripture text and scholarly tools are being prepared.</p>
-          </motion.div>
-        </header>
-
-        <section className="py-12 md:py-16" aria-labelledby="library-heading">
-          <motion.div {...reveal()} className="mb-14 flex flex-wrap items-end justify-between gap-6">
-            <div>
-              <p className="mb-3 text-[10px] uppercase tracking-[0.35em] text-[#b9a98a]">01 / Library</p>
-              <h2 id="library-heading" className="font-serif text-4xl tracking-tight sm:text-5xl">New Testament</h2>
-            </div>
-            <span className="text-[10px] uppercase tracking-[0.24em] text-zinc-500">27 Books · Reading interface in development</span>
-          </motion.div>
-
-          <div className="space-y-14 md:space-y-20">
-            {groups.map((group, index) => (
-              <motion.section key={group.title} {...reveal()} className="grid gap-6 border-t border-white/20 pt-6 md:grid-cols-[210px_minmax(0,1fr)] md:gap-10">
-                <div className="flex items-start justify-between gap-4 md:flex-col">
-                  <h3 className="text-[11px] uppercase tracking-[0.24em] text-[#b9a98a]">{group.title}</h3>
-                  <span className="font-mono text-xs text-zinc-600">{String(index + 1).padStart(2, "0")}</span>
+      <section id="books" data-tone="paper" className="scroll-mt-0 px-6 pt-28 sm:px-10 sm:pt-36" aria-label="Read">
+        <div className="mx-auto grid max-w-7xl gap-12 lg:grid-cols-[1.2fr_1fr] lg:items-end">
+          <div>
+            <p className="label">Ad fontes · Greek New Testament</p>
+            <SplitReveal as="h2" delay={0.1} text="The Bible" className="mt-6 font-serif text-[18vw] leading-[0.9] tracking-[-0.02em] sm:text-[11vw] lg:text-[8.5rem]" />
+          </div>
+          <div className="max-w-md space-y-5">
+            <dl className="grid grid-cols-4 gap-4 border-t border-line pt-4">
+              {STATS.map((s, k) => (
+                <div key={s.en}>
+                  <dt className="text-[10px] uppercase tracking-[0.22em] text-muted">
+                    {s.en} <span lang="ko" className="block normal-case tracking-normal">{s.ko}</span>
+                  </dt>
+                  <dd className="mt-1 font-mono text-sm sm:text-base">
+                    <CountUp to={s.n} delay={0.2 + k * 0.15} />
+                  </dd>
                 </div>
-                <ul className="flex flex-wrap gap-3 sm:gap-4">
-                  {group.books.map((book, bookIndex) => (
-                    <motion.li key={book.english} {...reveal(Math.min(bookIndex * 0.035, 0.28))} className="group">
-                      {book.english === "Matthew" ? <Link href="/bible/matthew/1" aria-label="Open Matthew reader" className="flex min-h-24 min-w-[135px] flex-col justify-between border border-white/10 bg-white/[0.025] px-5 py-4 transition-colors duration-300 hover:border-[#b9a98a]/50 hover:bg-white/[0.055] focus-visible:outline focus-visible:outline-[#b9a98a] sm:min-w-[160px]">
-                        <div className="space-y-2"><span lang="grc" className="block text-xl leading-[1.5] tracking-normal text-zinc-200 sm:text-2xl" style={{ fontFamily: "var(--font-greek-serif), serif", fontKerning: "normal", fontVariantLigatures: "normal" }}>{book.greek}</span><span className="block text-xs tracking-[0.03em] text-zinc-400">({book.english})</span></div>
-                        {book.english === "Matthew" ? <span className="mt-5 text-[9px] uppercase tracking-[0.18em] text-[#b9a98a]">Open reader →</span> : <span className="mt-5 text-[9px] uppercase tracking-[0.18em] text-zinc-600">Soon</span>}
-                      </Link> : <div className="flex min-h-24 min-w-[135px] flex-col justify-between border border-white/10 bg-white/[0.025] px-5 py-4 transition-colors duration-300 hover:border-[#b9a98a]/50 hover:bg-white/[0.055] sm:min-w-[160px]">
-                        <div className="space-y-2"><span lang="grc" className="block text-xl leading-[1.5] tracking-normal text-zinc-200 sm:text-2xl" style={{ fontFamily: "var(--font-greek-serif), serif", fontKerning: "normal", fontVariantLigatures: "normal" }}>{book.greek}</span><span className="block text-xs tracking-[0.03em] text-zinc-400">({book.english})</span></div>
-                        {book.english === "Matthew" ? <span className="mt-5 text-[9px] uppercase tracking-[0.18em] text-[#b9a98a]">Open reader →</span> : <span className="mt-5 text-[9px] uppercase tracking-[0.18em] text-zinc-600">Soon</span>}
-                      </div>}
-                    </motion.li>
-                  ))}
-                </ul>
-              </motion.section>
+              ))}
+            </dl>
+            <p className="leading-7 text-muted">
+              All sixty-six books in the original languages: the Hebrew of the Westminster Leningrad Codex and the Greek of the Byzantine Textform (Robinson-Pierpont 2018). Tap any word to see what it means.
+            </p>
+            <p lang="ko" className="text-sm leading-7 text-muted">
+              구약은 히브리어, 신약은 그리스어 원문으로 66권 전체를 읽어요. 단어를 누르면 뜻이 나와요.
+            </p>
+            <div className="flex flex-wrap gap-3 pt-1">
+              <Link href={last?.href || "/bible/matthew/1"} className="rounded-full bg-[var(--fg)] px-6 py-3 text-sm text-[var(--bg)] transition hover:bg-rubric hover:text-paper">
+                {last ? `Continue · ${last.label}` : "Begin · Matthew 1"}
+              </Link>
+              <Link href="/bible/john/1" className="rounded-full border border-line px-6 py-3 text-sm transition hover:border-rubric">
+                John 1 · 요한복음 1장
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section data-tone="paper" className="px-6 pb-32 pt-20 sm:px-10 sm:pt-28" aria-label="Books of the Bible">
+        <div className="mx-auto max-w-7xl">
+          <div role="tablist" aria-label="Testament" className="sticky top-16 z-20 -mx-6 flex gap-2 border-b border-line bg-[var(--bg)]/92 px-6 py-3 backdrop-blur sm:-mx-10 sm:px-10">
+            {TESTAMENTS.map((t) => (
+              <button
+                key={t.id}
+                role="tab"
+                aria-selected={tab === t.id}
+                onClick={() => setTab(t.id)}
+                className={`rounded-full px-5 py-2 text-sm transition ${tab === t.id ? "bg-[var(--fg)] text-[var(--bg)]" : "border border-line text-muted hover:text-[var(--fg)]"}`}
+              >
+                {t.en} · <span lang="ko">{t.ko}</span> <span className="ml-1 font-mono text-[11px] opacity-60">{corpus[t.id].books}</span>
+              </button>
             ))}
           </div>
-        </section>
-
-        <motion.footer {...reveal()} className="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-white/15 pt-6 text-[10px] uppercase tracking-[0.25em] text-zinc-600">
-          <span>BTTB Movement · The Bible</span>
-          <span>Text, provenance, and audio modules to follow</span>
-        </motion.footer>
-      </div>
+          {TESTAMENTS.filter((t) => t.id === tab).map((t) => (
+            <div key={t.id} className="mt-14 space-y-20">
+              <div className="flex flex-wrap items-baseline justify-between gap-4">
+                <p lang={t.lang} dir={t.id === "ot" ? "rtl" : "ltr"} style={{ fontFamily: t.font }} className="text-3xl text-muted sm:text-4xl">
+                  {t.orig}
+                </p>
+                <p className="text-[11px] uppercase tracking-[0.3em] text-muted">{t.note}</p>
+              </div>
+              {t.groups.map((g, gi) => (
+                <div key={g.id} className="grid gap-6 md:grid-cols-[13rem_1fr] md:gap-10">
+                  <div className="flex items-baseline justify-between md:block">
+                    <p className="font-mono text-xs text-rubric">{String(gi + 1).padStart(2, "0")}</p>
+                    <h2 className="mt-2 text-[11px] uppercase tracking-[0.3em] text-muted">
+                      {g.en} <span className="ml-2 normal-case tracking-normal">{g.ko}</span>
+                    </h2>
+                  </div>
+                  <ul className="border-t border-line">
+                    {booksOf(t.id)
+                      .filter((b) => b.group === g.id)
+                      .map((b) => (
+                        <li key={b.code} className="group border-b border-line">
+                          <Link href={`/bible/${b.slug}/1`} className="grid grid-cols-[1fr_auto] items-baseline gap-4 py-5 transition-colors sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto]">
+                            <span lang={t.lang} style={{ fontFamily: t.font }} className="text-2xl transition-colors group-hover:text-rubric sm:text-3xl">
+                              {b.orig}
+                            </span>
+                            <span className="hidden text-sm text-muted sm:block">
+                              {b.en} · <span lang="ko">{b.ko}</span>
+                            </span>
+                            <span className="font-mono text-[11px] text-muted">
+                              {b.chapters} {b.chapters === 1 ? "chapter" : "ch."}
+                              <span className="ml-3 inline-block transition-transform group-hover:translate-x-1">→</span>
+                            </span>
+                            <span className="col-span-2 -mt-3 text-xs text-muted sm:hidden">
+                              {b.en} · <span lang="ko">{b.ko}</span>
+                            </span>
+                          </Link>
+                          {b.chapters > 1 && (
+                            <div className="hidden flex-wrap gap-1 pb-5 group-hover:flex group-focus-within:flex">
+                              {Array.from({ length: b.chapters }, (_, k) => k + 1).map((n) => (
+                                <Link key={n} href={`/bible/${b.slug}/${n}`} className="grid h-8 w-8 place-items-center rounded border border-line text-[11px] transition hover:border-rubric hover:bg-rubric hover:text-paper">
+                                  {n}
+                                </Link>
+                              ))}
+                            </div>
+                          )}
+                        </li>
+                      ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          ))}
+          <div className="mt-20 space-y-2 text-xs leading-6 text-muted">
+            <p>
+              Hebrew text: Westminster Leningrad Codex (public domain), with lemmas and morphology from the Open Scriptures Hebrew Bible (CC BY 4.0). Chapters and verses follow the Hebrew numbering, which differs from English Bibles in places (for example Joel, Malachi and the Psalm titles).
+            </p>
+            <p>
+              Greek text: The New Testament in the Original Greek: Byzantine Textform 2018, edited by Maurice A. Robinson and William G. Pierpont, released to the public domain. Parsing by Maurice A. Robinson; definitions from Strong&apos;s Dictionary (1890).
+            </p>
+          </div>
+        </div>
+      </section>
     </main>
   );
 }

@@ -1,26 +1,204 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* ------------------------------------------------------------------ */
+/* BTTB design tokens — "living manuscript"                           */
+/* ------------------------------------------------------------------ */
+@theme {
+  --color-ink: #0e0d0b;
+  --color-ink-soft: #1a1814;
+  --color-paper: #f1ebdf;
+  --color-paper-deep: #e6dccb;
+  --color-rubric: #b3361f;
+  --color-gold: #c6a25a;
+  --color-stone: #8a8275;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* Font families come from next/font CSS variables, so they must stay as var() references. */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-serif: var(--font-display), "Times New Roman", serif;
+  --font-sans: var(--font-ui), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/* The page colour follows whichever section is in view (see ToneController). */
+:root {
+  --bg: var(--color-ink);
+  --fg: var(--color-paper);
+  --muted: color-mix(in oklab, var(--fg) 58%, var(--bg));
+  --line: color-mix(in oklab, var(--fg) 16%, var(--bg));
+}
+:root[data-tone="paper"] {
+  --bg: var(--color-paper);
+  --fg: var(--color-ink);
+}
+
+html {
+  background: var(--bg);
+  color: var(--fg);
+  transition: background-color 0.9s var(--ease-out-expo), color 0.9s var(--ease-out-expo);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: var(--color-rubric);
+  color: var(--color-paper);
+}
+
+/* Fine paper grain over the whole site */
+.grain::after {
+  content: "";
+  pointer-events: none;
+  position: fixed;
+  inset: -50%;
+  z-index: 70;
+  opacity: 0.07;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation: grain 8s steps(10) infinite;
+}
+@keyframes grain {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-3%, 2%); }
+  40% { transform: translate(2%, -3%); }
+  60% { transform: translate(-2%, -1%); }
+  80% { transform: translate(3%, 2%); }
+}
+
+.text-muted { color: var(--muted); }
+.border-line { border-color: var(--line); }
+
+/* Section label: small caps with a rubric rule, as in old manuscripts */
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-family: var(--font-sans);
+  font-size: 0.7rem;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.label::before {
+  content: "";
+  width: 2rem;
+  height: 1px;
+  background: var(--color-rubric);
+}
+
+/* Drop cap for long-form text */
+.drop-cap > p:first-of-type::first-letter {
+  float: left;
+  font-family: var(--font-serif);
+  font-size: 4.6em;
+  line-height: 0.82;
+  padding: 0.08em 0.12em 0 0;
+  color: var(--color-rubric);
+}
+
+/* Scroll-driven reveal (CSS only; Baseline in all major browsers since Oct 2026) */
+@supports (animation-timeline: view()) {
+  .reveal {
+    animation: reveal linear both;
+    animation-timeline: view();
+    animation-range: entry 0% cover 30%;
+  }
+  .parallax {
+    animation: parallax linear both;
+    animation-timeline: view();
+    animation-range: cover 0% cover 100%;
+  }
+}
+@keyframes reveal {
+  from { opacity: 0; transform: translateY(2.5rem); filter: blur(6px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+@keyframes parallax {
+  from { transform: translateY(-8%) scale(1.12); }
+  to { transform: translateY(8%) scale(1.12); }
+}
+
+/* Endless marquee */
+.marquee {
+  animation: marquee 38s linear infinite;
+}
+@keyframes marquee {
+  to { transform: translateX(-50%); }
+}
+
+/* Hide the native cursor only where the custom one is active */
+@media (pointer: fine) {
+  html.has-cursor, html.has-cursor a, html.has-cursor button { cursor: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+  .reveal, .parallax { animation: none !important; }
+  html.has-cursor, html.has-cursor a, html.has-cursor button { cursor: auto; }
+}
+
+/* ------------------------------------------------------------------ */
+/* Bible reader                                                        */
+/* ------------------------------------------------------------------ */
+/* Vellum: warm light from above, a darker edge and a fibrous grain */
+.vellum {
+  background:
+    radial-gradient(120% 70% at 50% -10%, rgba(255, 251, 240, 0.7), transparent 60%),
+    radial-gradient(90% 60% at 110% 110%, rgba(140, 100, 50, 0.14), transparent 60%),
+    radial-gradient(70% 50% at -10% 80%, rgba(140, 100, 50, 0.1), transparent 60%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .09' numOctaves='4' seed='3'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .35 0 0 0 0 .2 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
+}
+:root:not([data-tone="paper"]) .vellum { opacity: 0; }
+
+/* Gold leaf: a metallic gradient that catches the light slowly */
+.gold-leaf {
+  background: linear-gradient(115deg, #8a6a2c 0%, #e9cf8a 20%, #b48a3e 38%, #f7e7b0 52%, #a37a33 70%, #e2c27a 88%, #8a6a2c 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: leaf 7s ease-in-out infinite alternate;
+}
+@keyframes leaf {
+  from { background-position: 0% 0; }
+  to { background-position: 100% 0; }
+}
+
+/* Illuminated initial: two lines tall, rubric panel */
+.initial {
+  position: relative;
+  display: inline-block;
+  width: 2.75em;
+  height: 2.75em;
+  font-size: 1.62em;
+  line-height: 1;
+  background:
+    radial-gradient(80% 80% at 30% 25%, #c9452b, #8f2814 75%);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15), 0 10px 30px -12px rgba(110, 30, 10, 0.55);
+}
+.initial .gold-leaf { font-size: 2.1em; }
+
+/* Other places the chosen word's lemma occurs */
+.lemma-glow {
+  background: color-mix(in oklab, var(--color-gold) 26%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-gold) 55%, transparent);
+  animation: lemma 2.4s ease-in-out infinite;
+}
+@keyframes lemma {
+  50% { background: color-mix(in oklab, var(--color-gold) 42%, transparent); }
+}
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(10px); filter: blur(4px); }
+  to { opacity: 1; transform: none; filter: none; }
 }

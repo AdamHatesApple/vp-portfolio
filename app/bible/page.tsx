@@ -3,7 +3,7 @@ import BibleLibrary from "../../components/bible/BibleLibrary";
 
 export const metadata: Metadata = {
   title: "The Bible",
-  description: "A developing reading and research space for the Greek New Testament.",
+  description: "The Greek New Testament in the Byzantine Majority Text (Robinson-Pierpont 2018), with parsing and Strong's definitions for every word.",
   alternates: { canonical: "/bible" },
 };
 

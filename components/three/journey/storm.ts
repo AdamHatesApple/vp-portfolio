@@ -359,9 +359,12 @@ const rainFragment = /* glsl */ `
   }
 `;
 
-// Spray is water, not smoke: most particles are droplets drawn as short motion-blurred streaks
-// (the distance a drop travels in about 1/30 s), plus a few faint mist puffs.
 const WATERLINE = 13; // cubits above the keel, as in blender/build_ark.py
+
+// Spray is water, not smoke. A hit throws a white sheet of water (kind 2) that tears into
+// droplets (kind 0) and leaves a drifting mist (kind 1). Sheets and drops are drawn as
+// motion-blurred streaks; everything scatters the moonlight forward, so spray seen against the
+// moon glows and spray seen with the moon behind you is dim, as real spray does.
 const sprayVertex = /* glsl */ `
   attribute vec3 aVel;
   attribute float aLife;
@@ -370,35 +373,41 @@ const sprayVertex = /* glsl */ `
   attribute float aKind;
   uniform float uViewport;
   uniform vec2 uRes;
+  uniform vec3 uMoonDir;
   varying float vLife;
   varying float vSeed;
   varying float vKind;
   varying vec2 vDir;
   varying float vRad;
   varying float vPx;
+  varying float vScatter;
   void main() {
     vLife = aLife;
     vSeed = aSeed;
     vKind = aKind;
+    vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz;
+    vScatter = 0.35 + 2.2 * pow(max(dot(normalize(wp - cameraPosition), uMoonDir), 0.0), 5.0);
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     vec4 c0 = projectionMatrix * mv;
-    float r = aSize * uViewport / max(-mv.z, 0.5);
-    if (aKind > 0.5) {
-      gl_PointSize = min(r * (1.4 - aLife * 0.4) * 2.0, 400.0);
+    float grow = aKind > 1.5 ? (1.0 + (1.0 - aLife) * 2.5) : 1.0; // sheets spread as they tear
+    float r = aSize * grow * uViewport / max(-mv.z, 0.5);
+    if (aKind > 0.5 && aKind < 1.5) {
+      gl_PointSize = min(r * (1.8 - aLife * 0.6) * 2.0, 512.0);
       gl_Position = c0;
       vDir = vec2(0.0);
       vRad = 0.5;
       vPx = r;
       return;
     }
-    vec4 c1 = projectionMatrix * modelViewMatrix * vec4(position - aVel * 0.05, 1.0);
+    float expo = aKind > 1.5 ? 0.11 : 0.05;
+    vec4 c1 = projectionMatrix * modelViewMatrix * vec4(position - aVel * expo, 1.0);
     vec2 n0 = c0.xy / c0.w, n1 = c1.xy / max(c1.w, 0.001);
     vec2 d = (n1 - n0) * 0.5 * uRes;
-    float len = min(length(d), 90.0);
+    float len = min(length(d), 160.0);
     d = len > 0.001 ? normalize(d) * len : vec2(0.0);
-    float rp = max(r, 0.9);
+    float rp = max(r, 0.7);
     float size = 2.0 * rp + len + 2.0;
-    gl_PointSize = min(size, 256.0);
+    gl_PointSize = min(size, 384.0);
     vec2 mid = (n0 + n0 + d / (0.5 * uRes)) * 0.5;
     gl_Position = vec4(mid * c0.w, c0.z, c0.w);
     vDir = vec2(d.x, -d.y) / size * 0.5; // gl_PointCoord runs downward
@@ -409,32 +418,44 @@ const sprayVertex = /* glsl */ `
 const sprayFragment = /* glsl */ `
   uniform float uFlash;
   uniform float uOpacity;
-  uniform float uTime;
   varying float vLife;
   varying float vSeed;
   varying float vKind;
   varying vec2 vDir;
   varying float vRad;
   varying float vPx;
+  varying float vScatter;
+  ${noise}
   void main() {
     vec2 p = gl_PointCoord - 0.5;
-    vec3 lit = vec3(0.4, 0.44, 0.48) * (0.5 + uFlash * 2.4);
-    if (vKind > 0.5) {
-      // mist: the fine part of the spray, soft and faint
-      float m = exp(-dot(p, p) * 14.0) * vLife * vLife * uOpacity * 0.07;
-      if (m < 0.003) discard;
-      gl_FragColor = vec4(lit * 0.8, m);
+    vec3 lit = vec3(0.36, 0.4, 0.45) * (vScatter + uFlash * 3.0);
+    if (vKind > 0.5 && vKind < 1.5) {
+      // mist: a soft, torn cloud of fine water that drifts downwind
+      float n = vnoise(gl_PointCoord * 3.0 + vSeed * 31.0 + (1.0 - vLife) * 0.8);
+      float m = exp(-dot(p, p) * 9.0) * (0.55 + 0.9 * n) * vLife * vLife * uOpacity * 0.022;
+      if (m < 0.002) discard;
+      gl_FragColor = vec4(lit * 0.9, m);
       return;
     }
     // distance to the streak (a capsule from head to tail)
     float h = clamp(dot(p + vDir, 2.0 * vDir) / max(dot(2.0 * vDir, 2.0 * vDir), 1e-5), 0.0, 1.0);
-    float dist = length(p + vDir - 2.0 * vDir * h) / vRad;
-    float a = smoothstep(1.0, 0.35, dist);
-    a *= smoothstep(0.0, 0.25, vLife) * min(1.0, vPx / 0.9) * uOpacity;
+    vec2 q = p + vDir - 2.0 * vDir * h;
+    float dist = length(q) / vRad;
+    float a;
+    if (vKind > 1.5) {
+      // sheet: dense white water whose edges fray as it tears apart
+      float n = vnoise(q / vRad * 1.7 + vSeed * 13.0 + h * 2.0);
+      float edge = 1.0 - (1.0 - vLife) * 0.8;
+      a = smoothstep(edge, edge * 0.3, dist + (n - 0.5) * 0.9) * smoothstep(0.0, 0.3, vLife) * (0.5 + 0.5 * vLife);
+      a *= mix(0.55, 1.0, n);
+    } else {
+      // droplets: tiny and faint, so together they read as a fine rain of spray, not grains
+      a = smoothstep(1.0, 0.2, dist) * smoothstep(0.0, 0.3, vLife) * 0.45;
+      a *= min(1.0, vPx / 0.7);
+    }
+    a *= uOpacity;
     if (a < 0.01) discard;
-    // brighter at the head; a few drops catch the light
-    float glint = step(0.985, fract(vSeed * 91.7 + uTime * 0.7)) * 1.5;
-    gl_FragColor = vec4(lit * (1.0 + (1.0 - h) * 0.35 + glint), a * 0.55);
+    gl_FragColor = vec4(lit * (1.0 + (1.0 - h) * 0.3), a * 0.7);
   }
 `;
 
@@ -597,7 +618,7 @@ export function createStorm(
   scene.add(rain);
 
   // --- Spray: thrown up wherever a wave meets the hull, and torn off the crests by the wind --
-  const SPRAY = opts.small ? 3000 : 8000;
+  const SPRAY = opts.small ? 5000 : 14000;
   const sPos = new Float32Array(SPRAY * 3);
   const sVel = new Float32Array(SPRAY * 3);
   const sLife = new Float32Array(SPRAY);
@@ -617,7 +638,7 @@ export function createStorm(
     uViewport: { value: 800 },
     uRes: { value: new THREE.Vector2(1, 1) },
     uFlash: shared.uFlash,
-    uTime: shared.uTime,
+    uMoonDir: { value: new THREE.Vector3(500, 420, 650).normalize() }, // the moon light in ArkJourney
     uOpacity: { value: 1 },
   };
   const spray = new THREE.Points(
@@ -641,17 +662,37 @@ export function createStorm(
   /** A burst of water: a sheet of drops thrown along (nx, nz) and up, with a little mist. */
   const burst = (x: number, y: number, z: number, nx: number, nz: number, up: number, out: number, count: number, bx: number, bz: number) => {
     const tx = -nz, tz = nx; // along the hull
-    for (let k = 0; k < count; k++) {
-      const o = out * (0.4 + Math.random() * 0.8);
-      const along = (Math.random() - 0.5) * out * 0.7;
-      const u = up * (0.45 + Math.random() * 0.75);
+    // a few sheets: the white body of the splash, thrown together so they merge into a curtain
+    const sheets = Math.max(1, Math.round(count / 3));
+    const spread = (Math.random() - 0.5) * 0.6;
+    for (let k = 0; k < sheets; k++) {
+      const o = out * (0.6 + Math.random() * 0.5);
+      const along = (spread + (Math.random() - 0.5) * 0.4) * out;
       emit(
-        x + tx * (Math.random() - 0.5) * 3, y + Math.random(), z + tz * (Math.random() - 0.5) * 3,
-        nx * o + tx * along + bx, u, nz * o + tz * along + bz,
-        0.05 + Math.random() * 0.16, 0.7 + Math.random() * 0.7,
+        x + tx * (Math.random() - 0.5) * 4, y + Math.random() * 0.5, z + tz * (Math.random() - 0.5) * 4,
+        nx * o + tx * along + bx, up * (0.6 + Math.random() * 0.5), nz * o + tz * along + bz,
+        0.7 + Math.random() * 1.1, 0.5 + Math.random() * 0.35, 2,
       );
     }
-    if (Math.random() < 0.5) emit(x, y + 0.8, z, nx * out * 0.5 + bx - 4, up * 0.15, nz * out * 0.5 + bz, 3 + Math.random() * 4, 1.2 + Math.random() * 0.8, 1);
+    // droplets torn from the sheets: many, small, sizes skewed toward the fine end
+    for (let k = 0; k < count * 3; k++) {
+      const o = out * (0.3 + Math.random() * 1.0);
+      const along = (spread + (Math.random() - 0.5) * 0.9) * out;
+      const r = Math.random();
+      emit(
+        x + tx * (Math.random() - 0.5) * 5, y + Math.random(), z + tz * (Math.random() - 0.5) * 5,
+        nx * o + tx * along + bx, up * (0.3 + Math.random() * 0.9), nz * o + tz * along + bz,
+        0.03 + 0.12 * r * r * r, 0.6 + Math.random() * 0.8,
+      );
+    }
+    // mist left hanging where it broke
+    for (let k = 0; k < (Math.random() < 0.5 ? 1 : 0); k++) {
+      emit(
+        x + nx * 2 + tx * (Math.random() - 0.5) * 6, y + 1 + Math.random() * 2, z + nz * 2 + tz * (Math.random() - 0.5) * 6,
+        nx * out * 0.35 + bx * 0.6 - 3, up * 0.2, nz * out * 0.35 + bz * 0.6,
+        2 + Math.random() * 2.5, 1.2 + Math.random() * 1.0, 1,
+      );
+    }
   };
   const hullW = (x: number) => {
     const [x0, x1] = opts.hullRange;
@@ -820,7 +861,7 @@ export function createStorm(
         const nz = e[2] * local.x + e[10] * local.z;
         const nl = Math.hypot(nx, nz) || 1;
         const strength = Math.min(hit, 18) * storm;
-        burst(tmp.x, wh, tmp.z, nx / nl, nz / nl, 2 + strength * 0.55, 5 + strength * 0.9, Math.min(12, 3 + Math.floor(strength)), back.x, back.z);
+        burst(tmp.x, wh, tmp.z, nx / nl, nz / nl, 2 + strength * 0.55, 5 + strength * 0.9, Math.min(10, 2 + Math.floor(strength * 0.7)), back.x, back.z);
       }
       const n = Math.floor(storm * (opts.small ? 3 : 7));
       for (let k = 0; k < n; k++) {
@@ -835,8 +876,9 @@ export function createStorm(
     frame++;
     for (let i = 0; i < SPRAY; i++) {
       if (sLife[i] <= 0) continue;
-      const mist = sKind[i] > 0.5;
-      sVel[i * 3 + 1] -= (mist ? 3 : 22) * dt; // gravity (1 cubit ≈ 0.45 m)
+      const mist = sKind[i] > 0.5 && sKind[i] < 1.5;
+      const sheet = sKind[i] > 1.5;
+      sVel[i * 3 + 1] -= (mist ? 3 : sheet ? 18 : 22) * dt; // gravity (1 cubit ≈ 0.45 m)
       sVel[i * 3] += (-20 - sVel[i * 3]) * dt * (mist ? 1.5 : 0.35); // the wind drags it toward −x
       sPos[i * 3] += sVel[i * 3] * dt;
       sPos[i * 3 + 1] += sVel[i * 3 + 1] * dt;

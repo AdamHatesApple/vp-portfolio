@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import corpus from "../../data/bible/corpus.json";
 import { BOOKS, BOOK_GROUPS } from "../../lib/bible/books";
 import SplitReveal from "../motion/SplitReveal";
-import WordMap, { GROUP_COLORS } from "./WordMap";
+import BibleFilm from "./BibleFilm";
 
 const STATS = [
   { en: "Words", ko: "단어", n: corpus.reduce((a, b) => a + b.ch.reduce((x, y) => x + y, 0), 0) },
@@ -41,49 +41,42 @@ export default function BibleLibrary() {
 
   return (
     <main>
-      <section data-tone="ink" className="relative h-[100svh] min-h-[640px] overflow-hidden" aria-label="The Bible">
-        <WordMap />
-        {/* on phones the map sits above the text; this keeps the text readable */}
-        <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-[68%] bg-gradient-to-t from-ink via-ink/85 to-transparent lg:hidden" />
-        <div className="pointer-events-none relative z-10 mx-auto flex h-full max-w-7xl flex-col justify-end px-6 pb-14 sm:px-10 sm:pb-20">
-          <div className="max-w-xl">
+      <BibleFilm />
+
+      <section data-tone="paper" className="px-6 pt-28 sm:px-10 sm:pt-36" aria-label="Read">
+        <div className="mx-auto grid max-w-7xl gap-12 lg:grid-cols-[1.2fr_1fr] lg:items-end">
+          <div>
             <p className="label">Ad fontes · Greek New Testament</p>
-            <SplitReveal as="h1" onView={false} delay={0.1} text="The Bible" className="mt-6 font-serif text-[20vw] leading-[0.9] tracking-[-0.02em] sm:text-[11vw] lg:text-[8.5rem]" />
-            <dl className="mt-6 grid max-w-md grid-cols-4 gap-4 border-t border-line pt-4">
+            <SplitReveal as="h1" delay={0.1} text="The Bible" className="mt-6 font-serif text-[18vw] leading-[0.9] tracking-[-0.02em] sm:text-[11vw] lg:text-[8.5rem]" />
+          </div>
+          <div className="max-w-md space-y-5">
+            <dl className="grid grid-cols-4 gap-4 border-t border-line pt-4">
               {STATS.map((s, k) => (
                 <div key={s.en}>
                   <dt className="text-[10px] uppercase tracking-[0.22em] text-muted">
                     {s.en} <span lang="ko" className="block normal-case tracking-normal">{s.ko}</span>
                   </dt>
                   <dd className="mt-1 font-mono text-sm sm:text-base">
-                    <CountUp to={s.n} delay={0.4 + k * 0.15} />
+                    <CountUp to={s.n} delay={0.2 + k * 0.15} />
                   </dd>
                 </div>
               ))}
             </dl>
-            <p className="mt-6 hidden max-w-md text-sm leading-7 text-muted sm:block">
-              Every point of light is one word of the Byzantine Textform, from Matthew 1:1 at the centre to the last word of Revelation at the rim. Hover to find a chapter; click to read it.
+            <p className="leading-7 text-muted">
+              All twenty-seven books in the Greek of the Byzantine Textform (Robinson-Pierpont 2018). Tap any word to see what it means.
             </p>
-            <p lang="ko" className="mt-1 max-w-md text-sm leading-7 text-muted">
-              빛 한 점이 신약 그리스어 본문의 단어 하나예요. 가운데 마태복음 1:1에서 바깥 끝 요한계시록 마지막 단어까지 순서대로 놓였어요. 점 위에 올리면 장이 보이고, 누르면 그 장을 읽어요.
+            <p lang="ko" className="text-sm leading-7 text-muted">
+              신약 27권 전체를 그리스어 원문으로 읽어요. 단어를 누르면 뜻이 나와요.
             </p>
-            <div className="pointer-events-auto mt-6 flex flex-wrap gap-3">
+            <div className="flex flex-wrap gap-3 pt-1">
               <Link href={last?.href || "/bible/matthew/1"} className="rounded-full bg-[var(--fg)] px-6 py-3 text-sm text-[var(--bg)] transition hover:bg-rubric hover:text-paper">
                 {last ? `Continue · ${last.label}` : "Begin · Matthew 1"}
               </Link>
-              <Link href="/bible/john/1" className="rounded-full border border-line px-6 py-3 text-sm transition hover:border-gold">
-                <span lang="grc" style={greekFont}>Ἐν ἀρχῇ ἦν ὁ λόγος</span> · John 1
+              <Link href="/bible/john/1" className="rounded-full border border-line px-6 py-3 text-sm transition hover:border-rubric">
+                John 1 · 요한복음 1장
               </Link>
             </div>
           </div>
-          <ul className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-[10px] uppercase tracking-[0.22em] text-muted lg:absolute lg:bottom-20 lg:right-10 lg:mt-0 lg:flex-col lg:items-end" aria-label="Colour key">
-            {BOOK_GROUPS.map((g) => (
-              <li key={g.id} className="flex items-center gap-2">
-                <span className="h-1.5 w-1.5 rounded-full" style={{ background: GROUP_COLORS[g.id], boxShadow: `0 0 10px ${GROUP_COLORS[g.id]}` }} />
-                {g.en} <span lang="ko" className="normal-case tracking-normal">{g.ko}</span>
-              </li>
-            ))}
-          </ul>
         </div>
       </section>
 

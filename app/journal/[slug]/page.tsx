@@ -1,147 +1,62 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import BreadcrumbJsonLd from "../../../components/seo/BreadcrumbJsonLd";
-import ArticleJsonLd from "../../../components/seo/ArticleJsonLd";
 import { notFound } from "next/navigation";
-import PortableTextContent from "../../../components/cms/PortableTextContent";
+import SplitReveal from "../../../components/motion/SplitReveal";
+import { formatDate } from "../../../components/sections/JournalCard";
+import ArticleJsonLd from "../../../components/seo/ArticleJsonLd";
+import Prose from "../../../components/site/Prose";
 import { sanityFetch } from "../../../sanity/lib/client";
-import {
-  JOURNAL_ENTRIES_QUERY,
-  JOURNAL_ENTRY_BY_SLUG_QUERY,
-  SITE_SETTINGS_QUERY,
-} from "../../../sanity/lib/queries";
+import { JOURNAL_ENTRIES_QUERY, JOURNAL_ENTRY_BY_SLUG_QUERY } from "../../../sanity/lib/queries";
+import { sizedImage } from "../../../sanity/lib/site";
 import { estimateReadTime } from "../../../sanity/lib/text";
-import type { JournalDetail, JournalListItem, SiteSettings } from "../../../sanity/lib/types";
-
-type PageProps = {
-  params: Promise<{ slug: string }>;
-};
-
-function formatDate(value?: string) {
-  if (!value) return "";
-  try {
-    return new Intl.DateTimeFormat("en-US", {
-      dateStyle: "medium",
-    }).format(new Date(value));
-  } catch {
-    return value;
-  }
-}
+import type { JournalDetail, JournalListItem } from "../../../sanity/lib/types";
 
 export const dynamic = "force-dynamic";
-export const revalidate = 0;
 
-export async function generateMetadata({
-  params,
-}: PageProps): Promise<Metadata> {
-  const { slug } = await params;
-
-  const entry =
-    (await sanityFetch<JournalDetail | null>({
-      query: JOURNAL_ENTRY_BY_SLUG_QUERY,
-      params: { slug },
-      revalidate: 0,
-    })) ?? null;
-
-  if (!entry) {
-    return {
-      title: "Journal entry not found",
-      description: "This journal entry could not be found.",
-    };
+async function getEntry(slug: string) {
+  try {
+    return await sanityFetch<JournalDetail | null>({ query: JOURNAL_ENTRY_BY_SLUG_QUERY, params: { slug } });
+  } catch (error) {
+    console.error("[journal] fetch failed", error);
+    return null;
   }
+}
 
-  const title = entry.title;
-  const description =
-    entry.excerpt ||
-    entry.intro ||
-    "A journal entry from BTTB MOVEMENT.";
-
+export async function generateMetadata(props: PageProps<"/journal/[slug]">): Promise<Metadata> {
+  const { slug } = await props.params;
+  const entry = await getEntry(slug);
+  if (!entry) return { title: "Entry not found" };
+  const description = entry.excerpt || entry.intro || undefined;
   return {
-    title,
+    title: entry.title,
     description,
-    alternates: {
-      canonical: `/journal/${slug}`,
-    },
+    alternates: { canonical: `/journal/${slug}` },
     openGraph: {
-      title: `${title} | BTTB MOVEMENT`,
+      type: "article",
+      title: entry.title,
       description,
       url: `/journal/${slug}`,
-      type: "article",
-    },
-    twitter: {
-      card: "summary",
-      title: `${title} | BTTB MOVEMENT`,
-      description,
+      publishedTime: entry.publishedAt,
+      images: entry.coverImageUrl ? [{ url: sizedImage(entry.coverImageUrl, 1200)! }] : undefined,
     },
   };
 }
 
-export default async function JournalEntryPage({ params }: PageProps) {
-  const { slug } = await params;
-
-  const [entry, rawEntries, siteSettings] = await Promise.all([
-    sanityFetch<JournalDetail | null>({
-      query: JOURNAL_ENTRY_BY_SLUG_QUERY,
-      params: { slug },
-      revalidate: 0,
-    }),
-    sanityFetch<JournalListItem[]>({
-      query: JOURNAL_ENTRIES_QUERY,
-      revalidate: 0,
-    }),
-    sanityFetch<SiteSettings>({
-      query: SITE_SETTINGS_QUERY,
-      revalidate: 0,
-    }),
+export default async function JournalEntryPage(props: PageProps<"/journal/[slug]">) {
+  const { slug } = await props.params;
+  const [entry, all] = await Promise.all([
+    getEntry(slug),
+    sanityFetch<JournalListItem[]>({ query: JOURNAL_ENTRIES_QUERY }).catch(() => [] as JournalListItem[]),
   ]);
+  if (!entry) notFound();
 
-  if (!entry) {
-    notFound();
-  }
-
-  const journalEntries = (rawEntries || []).map((item) => ({
-    ...item,
-    readTime: estimateReadTime(item.body),
-  }));
-
-  const currentIndex = journalEntries.findIndex((item) => item.slug === entry.slug);
-  const previousEntry = currentIndex > 0 ? journalEntries[currentIndex - 1] : null;
-  const nextEntry =
-    currentIndex < journalEntries.length - 1 ? journalEntries[currentIndex + 1] : null;
-
-  const copy = {
-    introLabel: siteSettings?.journalPage?.detailIntroLabel || "Intro",
-    actionsLabel: siteSettings?.journalPage?.detailActionsLabel || "Actions",
-    returnToJournalLabel:
-      siteSettings?.journalPage?.detailReturnToJournalLabel || "Return to journal list",
-    returnToWorksLabel:
-      siteSettings?.journalPage?.detailReturnToWorksLabel || "Return to works",
-    galleryLabel: siteSettings?.journalPage?.detailGalleryLabel || "Gallery",
-    continueReadingLabel:
-      siteSettings?.journalPage?.detailContinueReadingLabel || "Continue Reading",
-    previousEntryLabel:
-      siteSettings?.journalPage?.detailPreviousEntryLabel || "Previous Entry",
-    nextEntryLabel:
-      siteSettings?.journalPage?.detailNextEntryLabel || "Next Entry",
-    startOfJournalLabel:
-      siteSettings?.journalPage?.detailStartOfJournalLabel || "Start of journal",
-    endOfJournalLabel:
-      siteSettings?.journalPage?.detailEndOfJournalLabel || "End of journal",
-  };
+  const index = all.findIndex((e) => e.slug === entry.slug);
+  const newer = index > 0 ? all[index - 1] : null;
+  const older = index >= 0 && index < all.length - 1 ? all[index + 1] : null;
+  const readTime = estimateReadTime(entry.body as never);
 
   return (
-    <main className="min-h-screen bg-black text-white">
-            <BreadcrumbJsonLd
-        items={[
-          { name: "Home", url: "https://bttbmovement.com/" },
-          { name: "Journal", url: "https://bttbmovement.com/journal" },
-          {
-            name: entry.title,
-            url: `https://bttbmovement.com/journal/${entry.slug}`,
-          },
-        ]}
-      />
-
+    <main>
       <ArticleJsonLd
         headline={entry.title}
         description={entry.excerpt || entry.intro || "Journal entry by BTTB MOVEMENT"}
@@ -149,196 +64,64 @@ export default async function JournalEntryPage({ params }: PageProps) {
         image={entry.coverImageUrl}
         datePublished={entry.publishedAt}
       />
-      <section className="border-b border-white/10 px-5 pb-8 pt-6 sm:px-8">
-        <div className="mx-auto max-w-6xl">
-          <div className="flex items-center justify-between gap-4 text-[11px] uppercase tracking-[0.28em] text-zinc-400">
-            <Link
-              href="/journal"
-              className="rounded-full border border-white/10 px-3 py-2 transition hover:border-white/30 hover:text-white"
-            >
-              Back to Journal
-            </Link>
 
-            <span>{entry.kind} / {estimateReadTime(entry.body)}</span>
+      <article>
+        <header data-tone="paper" className="px-6 pb-14 pt-40 sm:px-10 sm:pt-52">
+          <div className="mx-auto max-w-4xl text-center">
+            <div className="flex flex-wrap items-center justify-center gap-4 text-[10px] uppercase tracking-[0.3em] text-muted">
+              <Link href="/journal" className="hover:text-rubric">Journal</Link>
+              {entry.kind && <span className="text-rubric">{entry.kind}</span>}
+              <span>{formatDate(entry.publishedAt)}</span>
+              {readTime ? <span>{readTime}</span> : null}
+            </div>
+            <SplitReveal as="h1" onView={false} text={entry.title} className="mt-8 font-serif text-5xl leading-[1.02] tracking-[-0.01em] sm:text-7xl" />
+            {(entry.intro || entry.excerpt) && (
+              <p className="reveal mx-auto mt-8 max-w-2xl font-serif text-xl italic leading-8 text-muted">{entry.intro || entry.excerpt}</p>
+            )}
+          </div>
+        </header>
+
+        {entry.coverImageUrl && (
+          <div data-tone="paper" className="overflow-hidden px-0 sm:px-10">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={sizedImage(entry.coverImageUrl, 2200)} alt="" className="parallax mx-auto max-h-[85vh] w-full max-w-7xl object-cover" />
+          </div>
+        )}
+
+        <div data-tone="paper" className="px-6 py-20 sm:px-10 sm:py-28">
+          <div className="mx-auto max-w-2xl">
+            <Prose value={entry.body} dropCap />
           </div>
         </div>
-      </section>
 
-      <section className="px-5 py-12 sm:px-8">
-        <div className="mx-auto max-w-6xl space-y-12">
-          <div className="grid gap-8 lg:grid-cols-[0.9fr_1.1fr] lg:items-end">
-            <div className="space-y-6">
-              <div className="space-y-4">
-                <p className="text-[11px] uppercase tracking-[0.32em] text-zinc-500">
-                  {entry.kind}
-                </p>
-
-                <h1 className="max-w-[12ch] text-5xl font-semibold leading-[0.92] sm:text-6xl">
-                  {entry.title}
-                </h1>
-
-                <div className="flex flex-wrap items-center gap-3 text-[11px] uppercase tracking-[0.24em] text-zinc-500">
-                  <span>{formatDate(entry.publishedAt)}</span>
-                  <span>{estimateReadTime(entry.body)}</span>
-                </div>
-              </div>
-
-              <p className="max-w-xl text-sm leading-8 text-zinc-300 sm:text-base">
-                {entry.excerpt}
-              </p>
-            </div>
-
-            <div className="relative overflow-hidden rounded-[2rem] border border-white/10 bg-zinc-900">
-              <div className="relative aspect-[4/5] sm:aspect-[16/10]">
-                {entry.coverImageUrl ? (
-                  <img
-                    src={entry.coverImageUrl}
-                    alt={entry.title}
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <div className="absolute inset-0 bg-zinc-900" />
-                )}
-
-                <div className="absolute inset-0 bg-gradient-to-b from-black/10 via-black/25 to-black/80" />
-              </div>
-            </div>
-          </div>
-
-          {entry.intro && (
-            <section className="rounded-[2rem] border border-white/10 bg-white/[0.03] px-6 py-8 sm:px-8">
-              <div className="grid gap-6 lg:grid-cols-[0.45fr_1.55fr] lg:items-start">
-                <p className="text-[11px] uppercase tracking-[0.32em] text-zinc-500">
-                  {copy.introLabel}
-                </p>
-
-                <p className="max-w-4xl text-xl leading-relaxed text-zinc-100 sm:text-2xl">
-                  {entry.intro}
-                </p>
-              </div>
-            </section>
-          )}
-
-          <div className="grid gap-10 lg:grid-cols-[1fr_0.42fr]">
-            <div className="space-y-8">
-              <PortableTextContent value={entry.body} />
-            </div>
-
-            <aside className="space-y-6 lg:sticky lg:top-6 lg:self-start">
-              <div className="rounded-[2rem] border border-white/10 bg-white/[0.03] p-6">
-                <p className="text-[11px] uppercase tracking-[0.32em] text-zinc-500">
-                  {copy.actionsLabel}
-                </p>
-
-                <div className="mt-5 space-y-3">
-                  <Link
-                    href="/journal"
-                    className="block rounded-full border border-white/10 px-4 py-3 text-sm text-zinc-200 transition hover:border-white/30 hover:text-white"
-                  >
-                    {copy.returnToJournalLabel}
-                  </Link>
-
-                  <Link
-                    href="/works"
-                    className="block rounded-full border border-white/10 px-4 py-3 text-sm text-zinc-200 transition hover:border-white/30 hover:text-white"
-                  >
-                    {copy.returnToWorksLabel}
-                  </Link>
-                </div>
-              </div>
-            </aside>
-          </div>
-
-          {(entry.gallery || []).length > 0 && (
-            <section className="space-y-6">
-              <p className="text-[11px] uppercase tracking-[0.32em] text-zinc-500">
-                {copy.galleryLabel}
-              </p>
-
-              <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
-                {(entry.gallery || []).map((image, index) => (
-                  <div
-                    key={`${image.imageUrl}-${index}`}
-                    className="overflow-hidden rounded-[1.75rem] border border-white/10 bg-zinc-900"
-                  >
-                    {image.imageUrl ? (
-                      <img
-                        src={image.imageUrl}
-                        alt=""
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <div className="aspect-[4/5] bg-zinc-900" />
-                    )}
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-
-          <section className="space-y-6 border-t border-white/10 pt-12">
-            <p className="text-[11px] uppercase tracking-[0.32em] text-zinc-500">
-              {copy.continueReadingLabel}
-            </p>
-
-            <div className="grid gap-6 md:grid-cols-2">
-              {previousEntry ? (
-                <Link
-                  href={`/journal/${previousEntry.slug}`}
-                  className="group rounded-[2rem] border border-white/10 bg-white/[0.03] p-6 transition hover:border-white/20"
-                >
-                  <div className="space-y-3">
-                    <p className="text-[11px] uppercase tracking-[0.28em] text-zinc-500">
-                      {copy.previousEntryLabel}
-                    </p>
-                    <h3 className="text-3xl font-semibold leading-tight text-zinc-100 transition group-hover:text-white">
-                      {previousEntry.title}
-                    </h3>
-                  </div>
-                </Link>
-              ) : (
-                <div className="rounded-[2rem] border border-white/10 bg-white/[0.02] p-6 opacity-50">
-                  <div className="space-y-3">
-                    <p className="text-[11px] uppercase tracking-[0.28em] text-zinc-500">
-                      {copy.previousEntryLabel}
-                    </p>
-                    <h3 className="text-3xl font-semibold leading-tight text-zinc-500">
-                      {copy.startOfJournalLabel}
-                    </h3>
-                  </div>
-                </div>
-              )}
-
-              {nextEntry ? (
-                <Link
-                  href={`/journal/${nextEntry.slug}`}
-                  className="group rounded-[2rem] border border-white/10 bg-white/[0.03] p-6 transition hover:border-white/20"
-                >
-                  <div className="space-y-3">
-                    <p className="text-[11px] uppercase tracking-[0.28em] text-zinc-500">
-                      {copy.nextEntryLabel}
-                    </p>
-                    <h3 className="text-3xl font-semibold leading-tight text-zinc-100 transition group-hover:text-white">
-                      {nextEntry.title}
-                    </h3>
-                  </div>
-                </Link>
-              ) : (
-                <div className="rounded-[2rem] border border-white/10 bg-white/[0.02] p-6 opacity-50">
-                  <div className="space-y-3">
-                    <p className="text-[11px] uppercase tracking-[0.28em] text-zinc-500">
-                      {copy.nextEntryLabel}
-                    </p>
-                    <h3 className="text-3xl font-semibold leading-tight text-zinc-500">
-                      {copy.endOfJournalLabel}
-                    </h3>
-                  </div>
-                </div>
+        {!!entry.gallery?.length && (
+          <div data-tone="paper" className="px-6 pb-24 sm:px-10">
+            <div className="mx-auto grid max-w-6xl gap-6 sm:grid-cols-2">
+              {entry.gallery.map((g, i) =>
+                g.imageUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img key={i} src={sizedImage(g.imageUrl, 1200)} alt="" loading="lazy" className={`reveal w-full object-cover ${i % 3 === 0 ? "sm:col-span-2" : ""}`} />
+                ) : null,
               )}
             </div>
-          </section>
-        </div>
-      </section>
+          </div>
+        )}
+      </article>
+
+      {(newer || older) && (
+        <nav data-tone="ink" aria-label="More entries" className="grid border-t border-line md:grid-cols-2">
+          {[["Newer", newer], ["Older", older]].map(([label, item]) =>
+            item && typeof item !== "string" ? (
+              <Link key={label as string} href={`/journal/${item.slug}`} className="group border-line px-6 py-16 transition-colors hover:bg-ink-soft sm:px-10 md:odd:border-r">
+                <p className="label">{label as string}</p>
+                <p className="mt-4 font-serif text-3xl leading-tight transition-colors group-hover:text-rubric sm:text-4xl">{item.title}</p>
+              </Link>
+            ) : (
+              <div key={label as string} />
+            ),
+          )}
+        </nav>
+      )}
     </main>
   );
 }

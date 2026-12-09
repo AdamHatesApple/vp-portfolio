@@ -1,6 +1,6 @@
 "use client";
 
-import { motion, useMotionValueEvent, useScroll, useTransform } from "motion/react";
+import { motion, useMotionValueEvent, useScroll } from "motion/react";
 import { useRef } from "react";
 import type { ArkJourneySectionData } from "../../sanity/lib/site";
 import ArkJourney from "../three/journey/ArkJourney";
@@ -24,13 +24,21 @@ export default function ArkJourneySection({ data }: { data: ArkJourneySectionDat
   const extra = finale ? OUTRO : 0;
   const span = Math.max(chapters.length - 1, 0) + extra;
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
+  const markRef = useRef<HTMLDivElement>(null);
+  const shadeRef = useRef<HTMLDivElement>(null);
+  // set straight on the elements (scroll-linked animations in Motion can be offloaded to
+  // ScrollTimeline, which did not track this sticky layout)
   useMotionValueEvent(scrollYProgress, "change", (v) => {
     progress.current = v * span;
+    if (!finale) return;
+    const past = progress.current - (chapters.length - 1);
+    const ramp = (a: number, b: number) => Math.min(Math.max((past - a) / (b - a), 0), 1);
+    if (markRef.current) {
+      markRef.current.style.opacity = String(ramp(0.35, 0.85));
+      markRef.current.style.transform = `translateY(${(1 - ramp(0.35, 1.2)) * 40}px)`;
+    }
+    if (shadeRef.current) shadeRef.current.style.opacity = String(1 - ramp(0, 0.45));
   });
-  const at = (x: number) => (span > 0 ? Math.min(Math.max((chapters.length - 1 + x) / span, 0), 1) : 1);
-  const markOpacity = useTransform(scrollYProgress, [at(0.35), at(0.85)], [0, 1]);
-  const markY = useTransform(scrollYProgress, [at(0.35), at(1.2)], [40, 0]);
-  const shade = useTransform(scrollYProgress, [at(0), at(0.45)], [1, finale ? 0 : 1]);
   const finaleTitle = data.finaleTitle || "BTTB MOVEMENT";
 
   if (!chapters.length) return null;
@@ -41,19 +49,20 @@ export default function ArkJourneySection({ data }: { data: ArkJourneySectionDat
       <div className="sticky top-0 h-[100svh] overflow-hidden bg-ink">
         <ArkJourney stops={stops} progress={progress} className="absolute inset-0" />
         {/* keeps the text column readable */}
-        <motion.div style={{ opacity: shade }} className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(11,11,13,0.82)_0%,rgba(11,11,13,0.45)_38%,transparent_62%)] max-md:bg-[linear-gradient(0deg,rgba(11,11,13,0.9)_0%,rgba(11,11,13,0.5)_45%,transparent_70%)]" />
+        <div ref={shadeRef} className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(11,11,13,0.82)_0%,rgba(11,11,13,0.45)_38%,transparent_62%)] max-md:bg-[linear-gradient(0deg,rgba(11,11,13,0.9)_0%,rgba(11,11,13,0.5)_45%,transparent_70%)]" />
         {finale && (
-          <motion.div
-            style={{ opacity: markOpacity, y: markY }}
-            className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-6 text-center"
+          <div
+            ref={markRef}
+            style={{ opacity: 0 }}
+            className="pointer-events-none absolute inset-0 flex flex-col items-center justify-start px-6 pt-[16svh] text-center will-change-transform md:justify-center md:pt-0"
           >
-            <p className="font-serif text-[13vw] leading-[0.9] tracking-[0.04em] text-paper drop-shadow-[0_4px_40px_rgba(0,0,0,0.35)] sm:text-[9vw] lg:text-[8vw]">
+            <p className="font-serif text-[13vw] leading-[0.9] tracking-[0.04em] text-ink/90 sm:text-[9vw] lg:text-[8vw]">
               {finaleTitle}
             </p>
             {data.finaleText && (
-              <p className="mt-6 text-[11px] uppercase tracking-[0.5em] text-paper/85 drop-shadow-[0_2px_12px_rgba(0,0,0,0.5)] sm:text-xs">{data.finaleText}</p>
+              <p className="mt-6 text-[11px] uppercase tracking-[0.5em] text-ink/70 sm:text-xs">{data.finaleText}</p>
             )}
-          </motion.div>
+          </div>
         )}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-ink to-transparent" />
       </div>

@@ -466,18 +466,21 @@ const mistVertex = /* glsl */ `
   attribute float aLife;
   attribute float aSize;
   attribute float aSeed;
+  attribute float aLow;
   uniform float uViewport;
   uniform vec3 uMoonDir;
   varying float vLife;
   varying float vSeed;
   varying float vScatter;
+  varying float vLow;
   void main() {
     vLife = aLife;
     vSeed = aSeed;
+    vLow = aLow;
     vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz;
     vScatter = 0.35 + 2.0 * pow(max(dot(normalize(wp - cameraPosition), uMoonDir), 0.0), 4.0);
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
-    float swell = 1.0 + (1.0 - aLife) * 2.2;
+    float swell = 1.0 + (1.0 - aLife) * (aLow > 0.5 ? 1.0 : 2.2);
     gl_PointSize = min(aSize * swell * uViewport / max(-mv.z, 0.5) * 2.0, 600.0);
     gl_Position = projectionMatrix * mv;
   }
@@ -488,6 +491,7 @@ const mistFragment = /* glsl */ `
   varying float vLife;
   varying float vSeed;
   varying float vScatter;
+  varying float vLow;
   ${noise}
   void main() {
     vec2 p = gl_PointCoord - 0.5;
@@ -497,7 +501,7 @@ const mistFragment = /* glsl */ `
     float n = vnoise(gl_PointCoord * 2.2 + vSeed * 23.0 + (1.0 - vLife) * 0.5);
     float body = pow(1.0 - r2, 2.0) * (0.6 + 0.4 * n);
     float life = smoothstep(1.0, 0.8, vLife) * vLife; // fades in as it forms, then thins out
-    float a = body * life * uOpacity * 0.06;
+    float a = body * life * uOpacity * (vLow > 0.5 ? 0.13 : 0.06);
     if (a < 0.002) discard;
     gl_FragColor = vec4(vec3(0.38, 0.42, 0.47) * (vScatter + uFlash * 3.0), a);
   }
@@ -670,6 +674,7 @@ export function createStorm(
   const sSize = new Float32Array(SPRAY);
   const sSeed = new Float32Array(SPRAY);
   const sKind = new Float32Array(SPRAY);
+  const sLand = new Uint8Array(SPRAY);
   for (let i = 0; i < SPRAY; i++) sSeed[i] = Math.random();
   const sprayGeo = new THREE.BufferGeometry();
   sprayGeo.setAttribute("position", new THREE.BufferAttribute(sPos, 3));
@@ -698,12 +703,14 @@ export function createStorm(
   const mFade = new Float32Array(MIST);
   const mSize = new Float32Array(MIST);
   const mSeed = new Float32Array(MIST);
+  const mLow = new Float32Array(MIST);
   for (let i = 0; i < MIST; i++) mSeed[i] = Math.random();
   const mistGeo = new THREE.BufferGeometry();
   mistGeo.setAttribute("position", new THREE.BufferAttribute(mPos, 3));
   mistGeo.setAttribute("aLife", new THREE.BufferAttribute(mLife, 1));
   mistGeo.setAttribute("aSize", new THREE.BufferAttribute(mSize, 1));
   mistGeo.setAttribute("aSeed", new THREE.BufferAttribute(mSeed, 1));
+  mistGeo.setAttribute("aLow", new THREE.BufferAttribute(mLow, 1));
   const mistU = { uViewport: sprayU.uViewport, uMoonDir: sprayU.uMoonDir, uFlash: shared.uFlash, uOpacity: sprayU.uOpacity };
   const mist = new THREE.Points(
     mistGeo,
@@ -712,7 +719,7 @@ export function createStorm(
   mist.frustumCulled = false;
   scene.add(mist);
   let mCursor = 0;
-  const emitMist = (x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number) => {
+  const emitMist = (x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, low = 0) => {
     let i = mCursor, tries = 0;
     while (mLife[i] > 0 && tries++ < 32) i = (i + 1) % MIST;
     if (mLife[i] > 0) return;
@@ -722,6 +729,7 @@ export function createStorm(
     mLife[i] = 1;
     mFade[i] = 1 / life;
     mSize[i] = size;
+    mLow[i] = low;
   };
   let cursor = 0;
   let frame = 0;
@@ -737,6 +745,7 @@ export function createStorm(
     sFade[i] = 1 / life;
     sSize[i] = size;
     sKind[i] = kind;
+    sLand[i] = 0;
   };
   /** A burst of water: a sheet of drops thrown along (nx, nz) and up, with a little mist. */
   const burst = (x: number, y: number, z: number, nx: number, nz: number, up: number, out: number, count: number, bx: number, bz: number) => {
@@ -761,10 +770,18 @@ export function createStorm(
       emit(
         x + tx * (Math.random() - 0.5) * 5, y + Math.random(), z + tz * (Math.random() - 0.5) * 5,
         nx * o + tx * along + bx, up * (0.3 + Math.random() * 0.9), nz * o + tz * along + bz,
-        0.03 + 0.12 * r * r * r, 3.5 + Math.random() * 1.5,
+        0.04 + 0.2 * r * r, 3.5 + Math.random() * 1.5,
       );
     }
-    // mist: rises out of the break slowly and is carried off by the wind
+    // low mist: denser, hugs the water where it broke, then thins away
+    for (let k = 0; k < 2; k++) {
+      emitMist(
+        x + nx * (1 + Math.random() * 4) + tx * (Math.random() - 0.5) * 8, y + 0.3 + Math.random(), z + nz * (1 + Math.random() * 4) + tz * (Math.random() - 0.5) * 8,
+        nx * out * 0.35 + bx * 0.4, 0.2, nz * out * 0.35 + bz * 0.4,
+        1.6 + Math.random() * 2, 1.4 + Math.random() * 1.0, 1,
+      );
+    }
+    // high mist: big and faint, rises out of the break and is carried off by the wind
     for (let k = 0; k < 2; k++) {
       emitMist(
         x + nx * (1 + Math.random() * 3) + tx * (Math.random() - 0.5) * 6, y + 1 + Math.random() * 2, z + nz * (1 + Math.random() * 3) + tz * (Math.random() - 0.5) * 6,
@@ -957,20 +974,34 @@ export function createStorm(
       if (sLife[i] <= 0) continue;
       const mist = sKind[i] > 0.5 && sKind[i] < 1.5;
       const sheet = sKind[i] > 1.5;
-      sVel[i * 3 + 1] -= (mist ? 3 : sheet ? 18 : 22) * dt; // gravity (1 cubit ≈ 0.45 m)
+      if (sLand[i]) {
+        // landed: rides the surface and fades out
+        sVel[i * 3] *= 1 - dt * 3;
+        sVel[i * 3 + 2] *= 1 - dt * 3;
+        sVel[i * 3 + 1] = 0;
+      } else sVel[i * 3 + 1] -= (mist ? 3 : sheet ? 18 : 22) * dt; // gravity (1 cubit ≈ 0.45 m)
       sVel[i * 3] += (-20 - sVel[i * 3]) * dt * (mist ? 1.5 : 0.35); // the wind drags it toward −x
       sPos[i * 3] += sVel[i * 3] * dt;
       sPos[i * 3 + 1] += sVel[i * 3 + 1] * dt;
       sPos[i * 3 + 2] += sVel[i * 3 + 2] * dt;
       sLife[i] = Math.max(0, sLife[i] - dt * sFade[i]);
-      if (!mist && sVel[i * 3 + 1] < 0 && (i & 3) === (frame & 3) && sPos[i * 3 + 1] < waterHeight(sPos[i * 3], sPos[i * 3 + 2], time) - f.drop) sLife[i] = 0;
+      if (!mist && !sLand[i] && sVel[i * 3 + 1] < 0 && (i & 3) === (frame & 3)) {
+        const wl = waterHeight(sPos[i * 3], sPos[i * 3 + 2], time) - f.drop;
+        if (sPos[i * 3 + 1] < wl) {
+          sLand[i] = 1;
+          sPos[i * 3 + 1] = wl;
+          const keep = sheet ? 0.6 : 0.3; // the shader fades over the last part of life
+          sLife[i] = Math.min(sLife[i], keep);
+          sFade[i] = keep / (sheet ? 0.7 : 0.45);
+        }
+      }
     }
     // mist: light, slow, swirled; drag pulls it to the wind (toward −x) and it barely falls
     for (let i = 0; i < MIST; i++) {
       if (mLife[i] <= 0) continue;
       const sd = mSeed[i] * 50;
-      mVel[i * 3] += (-11 - mVel[i * 3]) * dt * 0.9 + Math.sin(time * 1.3 + sd) * 2.5 * dt;
-      mVel[i * 3 + 1] += (0.6 - mVel[i * 3 + 1]) * dt * 1.2;
+      mVel[i * 3] += ((mLow[i] ? -6 : -11) - mVel[i * 3]) * dt * 0.9 + Math.sin(time * 1.3 + sd) * 2.5 * dt;
+      mVel[i * 3 + 1] += ((mLow[i] ? 0 : 0.8) - mVel[i * 3 + 1]) * dt * (mLow[i] ? 3 : 1.2);
       mVel[i * 3 + 2] += (0 - mVel[i * 3 + 2]) * dt * 0.9 + Math.cos(time * 1.1 + sd) * 2.5 * dt;
       mPos[i * 3] += mVel[i * 3] * dt;
       mPos[i * 3 + 1] += mVel[i * 3 + 1] * dt;
@@ -980,6 +1011,7 @@ export function createStorm(
     mistGeo.attributes.position.needsUpdate = true;
     mistGeo.attributes.aLife.needsUpdate = true;
     mistGeo.attributes.aSize.needsUpdate = true;
+    mistGeo.attributes.aLow.needsUpdate = true;
     sprayGeo.attributes.position.needsUpdate = true;
     sprayGeo.attributes.aLife.needsUpdate = true;
     sprayGeo.attributes.aSize.needsUpdate = true;

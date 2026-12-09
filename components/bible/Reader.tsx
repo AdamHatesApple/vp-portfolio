@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { booksOf } from "../../lib/bible/books";
 import type { ChapterData, Token } from "../../lib/bible/load";
 import SplitReveal from "../motion/SplitReveal";
+import { useLens } from "./useLens";
 
 type Props = ChapterData & {
   book: { slug: string; en: string; ko: string; orig: string; chapters: number; index: number; testament: "ot" | "nt" };
@@ -81,6 +82,8 @@ export default function Reader(props: Props) {
   const ot = book.testament === "ot";
   const orig = useMemo(() => ({ ot, lang: ot ? "hbo" : "grc", dir: (ot ? "rtl" : "ltr") as "ltr" | "rtl" }), [ot]);
   const showEn = lang !== "ko";
+  const textRef = useRef<HTMLElement>(null);
+  useLens(textRef, [book.slug, chapter, mode, lang]);
   const showKo = lang !== "en";
 
   return (
@@ -172,7 +175,7 @@ export default function Reader(props: Props) {
         </div>
 
         <div className="mt-12 grid gap-12 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
-          <motion.article key={`${book.slug}-${chapter}-${mode}`} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }} lang={orig.lang} dir={orig.dir} aria-label={`${book.en} ${chapter}, ${ot ? "Hebrew" : "Greek"} text`}>
+          <motion.article ref={textRef} key={`${book.slug}-${chapter}-${mode}`} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }} lang={orig.lang} dir={orig.dir} aria-label={`${book.en} ${chapter}, ${ot ? "Hebrew" : "Greek"} text`}>
             {mode === "read" ? (
               <ReadingText verses={verses} pick={pick} focus={focus} onPick={select} />
             ) : (
@@ -303,7 +306,7 @@ function ReadingText({ verses, pick, focus, onPick }: TextProps) {
                 return (
                   <span key={i}>
                     {first && <Initial letter={chars[0]} />}
-                    <button id={`w-${v.v}-${i}`} type="button" aria-label={first ? w.t : undefined} onClick={() => onPick(v.v, i)} className={`rounded-[3px] px-[2px] py-[0.08em] leading-[1.3] transition-colors duration-300 ${wordClass(active, same)}`}>
+                    <button data-lens data-marked={active || same ? "1" : undefined} id={`w-${v.v}-${i}`} type="button" aria-label={first ? w.t : undefined} onClick={() => onPick(v.v, i)} className={`relative inline-block rounded-[3px] px-[2px] py-[0.08em] leading-[1.3] transition-[color,background-color,transform,box-shadow] duration-200 ease-out will-change-transform ${wordClass(active, same)}`}>
                       {first ? chars.slice(1).join("") : w.t}
                     </button>{w.t.endsWith("־") ? "" : " "}
                   </span>
@@ -332,10 +335,11 @@ function Interlinear({ verses, lex, pick, focus, onPick, showEn, showKo }: TextP
               return (
                 <button
                   key={i}
+                  data-lens
                   id={`w-${v.v}-${i}`}
                   type="button"
                   onClick={() => onPick(v.v, i)}
-                  className={`flex min-w-[4.5rem] flex-col items-center rounded-md px-2 py-1.5 text-center transition-colors ${active ? "bg-rubric text-paper" : same ? "bg-[color-mix(in_oklab,var(--color-gold)_20%,transparent)]" : "hover:bg-[color-mix(in_oklab,var(--color-gold)_14%,transparent)]"}`}
+                  className={`relative flex min-w-[4.5rem] flex-col items-center rounded-md px-2 py-1.5 text-center transition-[color,background-color,transform] duration-300 ease-out ${active ? "bg-rubric text-paper" : same ? "bg-[color-mix(in_oklab,var(--color-gold)_20%,transparent)]" : "hover:bg-[color-mix(in_oklab,var(--color-gold)_14%,transparent)]"}`}
                 >
                   <span style={greekFont} className="text-xl leading-8 sm:text-[1.4rem]">
                     {strip(w.t)}

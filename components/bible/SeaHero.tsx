@@ -32,7 +32,7 @@ const GLYPHS = [...HE_GLYPHS, ...GR_GLYPHS];
 const GRID = 8;
 const CELL = 96;
 const RIPPLES = 8;
-const TRAIL = 32; // remembered segments of the pointer's path
+const TRAIL = 48; // remembered segments of the pointer's path (one per 0.1 s at most)
 
 const vertexShader = /* glsl */ `
   attribute vec2 aBase;
@@ -51,6 +51,8 @@ const vertexShader = /* glsl */ `
   uniform float uPtrOn;
   uniform vec4 uTrail[${TRAIL}];   // segment end: screen x, y, time, strength
   uniform vec2 uTrailV[${TRAIL}];  // segment start: screen x, y
+  uniform vec4 uWake[${TRAIL}];    // the same segment on the sea: end x, z, start x, z
+  uniform float uSeaReact;         // 1 while the sea is whole, 0 once it has divided
   uniform float uFocus;            // distance the lens is focused at
   uniform float uPixelRatio;
   varying float vGlyph;
@@ -71,12 +73,12 @@ const vertexShader = /* glsl */ `
     for (int i = 0; i < ${RIPPLES}; i++) {
       vec4 q = uRip[i];
       float age = t - q.z;
-      if (q.w <= 0.0 || age < 0.0 || age > 6.0) continue;
+      if (q.w <= 0.0 || age < 0.0 || age > 7.0) continue;
       float d = distance(p, q.xy);
       float front = age * 4.5;
       // a soft swell that spreads and fades: wide envelope, long wavelength, gentle start
       float env = exp(-pow((d - front) / 4.0, 2.0)) * exp(-age * 0.6) * smoothstep(0.0, 0.8, age) / (1.0 + d * 0.08);
-      r += q.w * env * sin((d - front) * 0.75);
+      r += q.w * env * sin((d - front) * 0.75) * smoothstep(7.0, 5.0, age);
     }
     return r;
   }
@@ -84,7 +86,28 @@ const vertexShader = /* glsl */ `
   void main() {
     vec2 b = aBase;
     float rip = ripples(b, uTime);
-    float y = wave(b, uTime) + rip * 0.55;
+    // the pointer drawn across the whole sea leaves a wake on the surface: a soft dip
+    // where it passed and low rings that roll outward and fade, never a hole or a jump
+    float wake = 0.0;
+    if (uSeaReact > 0.001) {
+      for (int i = 0; i < ${TRAIL}; i++) {
+        vec4 q = uTrail[i];
+        float age = uTime - q.z;
+        if (q.w <= 0.0 || age < 0.0 || age > 4.8) continue;
+        vec4 w = uWake[i];
+        vec2 seg = w.xy - w.zw;
+        float h = clamp(dot(b - w.zw, seg) / max(dot(seg, seg), 1e-4), 0.0, 1.0);
+        float d = distance(b, w.zw + seg * h);
+        if (d > 18.0) continue;
+        float win = (1.0 - exp(-age * 4.0)) * smoothstep(4.8, 2.8, age);
+        float front = age * 3.2;
+        float ring = exp(-pow((d - front) / 2.4, 2.0)) * sin((d - front) * 1.1) / (1.0 + front * 0.18);
+        float dip = -0.7 * exp(-d * d / 4.0) * exp(-age * 1.3);
+        wake += q.w * win * (ring + dip);
+      }
+      wake *= uSeaReact;
+    }
+    float y = wave(b, uTime) + rip * 0.55 + wake * 0.45;
     float x = b.x;
 
     // pressed: the sea divides from the shore outward to the horizon
@@ -110,6 +133,9 @@ const vertexShader = /* glsl */ `
     } else if (open > 0.01) {
       y += uH * 0.12 * smoothstep(open * 2.4, open, a) * (open / max(uW, 0.01));
     }
+    // after the division only the standing water answers the cursor, plus the strip of
+    // sea the walls push up beside them; the open sea further out stays still
+    float react = open > 0.01 ? (a < open ? clamp(wall * 1.6, 0.0, 1.0) : smoothstep(open * 2.0, open, a) * 0.5) : 0.0;
 
     vec4 mv = modelViewMatrix * vec4(x, y, b.y, 1.0);
     // the pointer's path scatters the letters it passes: each one is flung out along
@@ -122,7 +148,8 @@ const vertexShader = /* glsl */ `
     for (int i = 0; i < ${TRAIL}; i++) {
       vec4 q = uTrail[i];
       float age = uTime - q.z;
-      if (q.w <= 0.0 || age < 0.0 || age > 9.0) continue;
+      if (react < 0.01) break;
+      if (q.w <= 0.0 || age < 0.0 || age > 4.8) continue;
       // distance to the stroke as a line segment, so the wake is one continuous path
       vec2 a0 = uTrailV[i] * vec2(uAspect, 1.0);
       vec2 a1 = q.xy * vec2(uAspect, 1.0);
@@ -133,7 +160,7 @@ const vertexShader = /* glsl */ `
       float fall = exp(-dot(dv, dv) / 0.02);
       if (fall < 0.015) continue;
       // eased: out over about a second, home again over five or six; no sudden start
-      float env = (1.0 - exp(-age * 3.0)) * exp(-age * 0.42);
+      float env = (1.0 - exp(-age * 3.0)) * exp(-age * 0.42) * smoothstep(4.8, 2.8, age);
       vec2 along = seg / max(length(seg), 1e-4);
       vec2 away = dv / max(length(dv), 1e-4);
       float side = sign(dot(away, vec2(-along.y, along.x)) + 1e-4);
@@ -143,13 +170,14 @@ const vertexShader = /* glsl */ `
       disp.xy += dir * fall * env * q.w;
       disp.z += (rnd.z * 0.8 + 0.35) * fall * env * q.w * 2.2; // mostly toward the eye
     }
+    disp *= react;
     disp /= 1.0 + length(disp) * 0.35; // many strokes over one place don't send letters off screen
     // the letters keep their distance: they lean away before the cursor reaches them,
     // leaving a clear space around it that closes softly once it moves on
     {
       vec2 dv = (sp - uPtr) * vec2(uAspect, 1.0);
       float r = length(dv);
-      float keep = uPtrOn * exp(-r * r / 0.02);
+      float keep = uPtrOn * exp(-r * r / 0.02) * react;
       vec2 away = dv / max(r, 1e-4);
       disp.xy += away * keep * (0.4 + rnd.y * 0.08);
       disp.z += (rnd.z * 0.5 + 0.4) * keep * 0.5;
@@ -167,7 +195,7 @@ const vertexShader = /* glsl */ `
     vGlyph = (b.x - uCx) < 0.0 ? aGlyphHe : aGlyphGr;
     float far = smoothstep(-150.0, -40.0, b.y);
     vAlpha = mix(0.15, 1.0, far) * (0.55 + 0.45 * aSeed);
-    float crestC = clamp(y * 0.3 + abs(rip) * 0.6, 0.0, 1.0);
+    float crestC = clamp(y * 0.3 + abs(rip) * 0.6 + max(wake, 0.0) * 0.25, 0.0, 1.0);
     vec3 deep = vec3(0.12, 0.34, 0.42);
     vec3 foam = vec3(0.86, 0.95, 1.0);
     vColor = mix(deep, foam, max(crestC, wall * 0.85));
@@ -332,6 +360,8 @@ export default function SeaHero() {
         uTrail: { value: Array.from({ length: TRAIL }, () => new THREE.Vector4(0, 0, -99, 0)) },
         uTrailV: { value: Array.from({ length: TRAIL }, () => new THREE.Vector2()) },
         uFocus: { value: 24 },
+        uWake: { value: Array.from({ length: TRAIL }, () => new THREE.Vector4(1e4, 1e4, 1e4, 1e4)) },
+        uSeaReact: { value: 1 },
         uPtrOn: { value: 0 },
         uPixelRatio: { value: pixelRatio },
         uAtlas: { value: atlas },
@@ -395,8 +425,6 @@ export default function SeaHero() {
         ray.setFromCamera(ndc, camera);
         if (ray.ray.intersectPlane(plane, hit)) {
           hx = THREE.MathUtils.clamp(hit.x, -xs + 4, xs - 4);
-          const moved = Math.hypot(hit.x - lastRip.x, hit.z - lastRip.z);
-          if (hit.z > -120 && (moved > 3 || now() - lastRip.t > 0.6) && now() - lastRip.t > 0.12) ripple(hit.x, hit.z, openRef.current ? 0.2 : 0.55);
         }
       };
       // remember the pointer's path as a ring of short segments, drawn from a smoothed
@@ -417,10 +445,19 @@ export default function SeaHero() {
         const dx = (sm.x - lastM.x) * camera.aspect;
         const dy = sm.y - lastM.y;
         const dist = Math.hypot(dx, dy);
-        if (dist < 0.03) return;
+        // at most one segment per 0.1 s, so none is overwritten before it has faded out
+        if (dist < 0.02 || now() - lastM.t < 0.1) return;
         const speed = dist / Math.max(now() - lastM.t, 0.016);
-        u.uTrail.value[trailI].set(sm.x, sm.y, now(), 0.3 + Math.min(speed, 2.5) * 0.3);
+        const str = 0.3 + Math.min(speed, 2.5) * 0.3;
+        u.uTrail.value[trailI].set(sm.x, sm.y, now(), str);
         u.uTrailV.value[trailI].set(lastM.x, lastM.y);
+        // the same stretch of path on the sea surface, for the wake
+        ray.setFromCamera(new THREE.Vector2(lastM.x, lastM.y), camera);
+        const h0 = ray.ray.intersectPlane(plane, new THREE.Vector3());
+        ray.setFromCamera(sm, camera);
+        const h1 = ray.ray.intersectPlane(plane, new THREE.Vector3());
+        if (h0 && h1) u.uWake.value[trailI].set(h1.x, h1.z, h0.x, h0.z);
+        else u.uWake.value[trailI].set(1e4, 1e4, 1e4, 1e4);
         trailI = (trailI + 1) % TRAIL;
         lastM = { x: sm.x, y: sm.y, t: now() };
       };
@@ -437,7 +474,6 @@ export default function SeaHero() {
       const divide = (e?: PointerEvent) => {
         if (e) toSea(e.clientX, e.clientY);
         if (openRef.current) {
-          if (e) ripple(hit.x, hit.z, 0.6); // a press on the open sea sends a surge down the walls
           return;
         }
         openRef.current = true;
@@ -497,6 +533,7 @@ export default function SeaHero() {
         camera.lookAt(u.uCx.value * go + look.x * 2.0, 0.4 + go * 1.2 + look.y * 1.2, -40);
         camera.rotateZ(-look.x * 0.015);
         u.uFocus.value = 24 - go * 4;
+        u.uSeaReact.value += ((openRef.current ? 0 : 1) - u.uSeaReact.value) * Math.min(raw * 0.8, 1);
         composer.render();
       };
       tick();

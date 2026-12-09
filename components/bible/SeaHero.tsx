@@ -45,7 +45,8 @@ const vertexShader = /* glsl */ `
   uniform float uFront;
   uniform float uSurge;
   uniform vec4 uRip[${RIPPLES}];
-  uniform vec2 uPtr;
+  uniform vec2 uPtr;      // pointer in normalised screen coordinates
+  uniform float uAspect;
   uniform float uPtrOn;
   uniform float uPixelRatio;
   varying float vGlyph;
@@ -54,10 +55,10 @@ const vertexShader = /* glsl */ `
 
   // long swells rolling in toward the shore, with chop on top
   float wave(vec2 p, float t) {
-    return 0.55 * sin(p.y * 0.16 + t * 0.9 + sin(p.x * 0.05) * 1.5)
-         + 0.32 * sin(p.x * 0.33 + t * 1.1 + p.y * 0.21)
-         + 0.2 * sin(p.y * 0.52 - t * 1.35 + p.x * 0.1)
-         + 0.08 * sin((p.x + p.y) * 1.3 + t * 2.1);
+    return 0.3 * sin(p.y * 0.12 + t * 0.55 + sin(p.x * 0.04 + t * 0.1) * 1.4)
+         + 0.14 * sin(p.x * 0.21 + t * 0.7 + p.y * 0.15)
+         + 0.07 * sin(p.y * 0.37 - t * 0.85 + p.x * 0.08)
+         + 0.025 * sin((p.x + p.y) * 0.9 + t * 1.3);
   }
   // rings sent out by the pointer: a crest that travels outward and dies away
   float ripples(vec2 p, float t) {
@@ -67,9 +68,10 @@ const vertexShader = /* glsl */ `
       float age = t - q.z;
       if (q.w <= 0.0 || age < 0.0 || age > 6.0) continue;
       float d = distance(p, q.xy);
-      float front = age * 6.5;
-      float env = exp(-pow((d - front) / 2.6, 2.0)) * exp(-age * 0.55) / (1.0 + d * 0.06);
-      r += q.w * env * sin((d - front) * 1.35);
+      float front = age * 4.5;
+      // a soft swell that spreads and fades: wide envelope, long wavelength, gentle start
+      float env = exp(-pow((d - front) / 4.0, 2.0)) * exp(-age * 0.6) * smoothstep(0.0, 0.8, age) / (1.0 + d * 0.08);
+      r += q.w * env * sin((d - front) * 0.75);
     }
     return r;
   }
@@ -77,7 +79,7 @@ const vertexShader = /* glsl */ `
   void main() {
     vec2 b = aBase;
     float rip = ripples(b, uTime);
-    float y = wave(b, uTime) + rip * 1.4;
+    float y = wave(b, uTime) + rip * 0.55;
     float x = b.x;
 
     // pressed: the sea divides from the shore outward to the horizon
@@ -91,13 +93,10 @@ const vertexShader = /* glsl */ `
       wall = pow(k, 0.75);
       float rise = open / max(uW, 0.01);
       // the walls overshoot a little as they stand up, then settle and breathe
-      y = wall * uH * rise * (1.0 + uSurge * 0.25 * sin(b.y * 0.15 + uTime * 3.0))
-        + wave(b, uTime) * 0.25 + aSeed * 0.4 * wall;
-      // the pointer presses into the wall nearest it, and waves run through the walls
-      float pd = distance(vec2(x, y), uPtr);
-      float push = uPtrOn * exp(-pd * pd / 10.0) * wall;
-      x += s * (push * 1.6 + rip * 0.9 * wall);
-      y += rip * 0.5 * wall;
+      // the walls rise with one soft settling sway, then stand and breathe slowly
+      y = wall * uH * rise * (1.0 + uSurge * 0.08 * sin(b.y * 0.08 + uTime * 1.2))
+        + wave(b, uTime) * 0.2 + aSeed * 0.4 * wall;
+      x += s * wall * 0.25 * sin(b.y * 0.07 + uTime * 0.4 + aSeed);
       // spray torn off the top of the walls
       float crest = smoothstep(0.82, 1.0, wall);
       float lift = fract(aSeed * 7.3 + uTime * 0.35);
@@ -108,6 +107,14 @@ const vertexShader = /* glsl */ `
     }
 
     vec4 mv = modelViewMatrix * vec4(x, y, b.y, 1.0);
+    // the pointer parts the letters right under it, like a hand drawn through water:
+    // measured on screen, so only what is under the cursor moves, never a whole wall
+    vec4 clip = projectionMatrix * mv;
+    vec2 sp = clip.xy / clip.w;
+    vec2 dv = (sp - uPtr) * vec2(uAspect, 1.0);
+    float dd = length(dv);
+    float touch = uPtrOn * exp(-dd * dd / 0.018) * smoothstep(-6.0, -12.0, mv.z);
+    mv.xy += (dv / max(dd, 1e-3)) * touch * (-mv.z) * 0.07;
     gl_Position = projectionMatrix * mv;
     gl_PointSize = (26.0 + aSeed * 8.0) * uPixelRatio * (1.0 / -mv.z) * 9.0;
 
@@ -119,10 +126,7 @@ const vertexShader = /* glsl */ `
     vec3 deep = vec3(0.12, 0.34, 0.42);
     vec3 foam = vec3(0.86, 0.95, 1.0);
     vColor = mix(deep, foam, max(crestC, wall * 0.85));
-    if (open > 0.01 && a < open) {
-      float pd = distance(vec2(x, y), uPtr);
-      vColor += vec3(0.9, 0.75, 0.45) * uPtrOn * exp(-pd * pd / 6.0) * 0.8; // lit where touched
-    }
+    vColor += vec3(0.9, 0.75, 0.45) * touch * 0.7; // warm where touched
   }
 `;
 
@@ -269,7 +273,8 @@ export default function SeaHero() {
         uFront: { value: 20 },
         uSurge: { value: 0 },
         uRip: { value: Array.from({ length: RIPPLES }, () => new THREE.Vector4(0, 0, -99, 0)) },
-        uPtr: { value: new THREE.Vector2(0, -999) },
+        uPtr: { value: new THREE.Vector2(0, -9) },
+        uAspect: { value: 1 },
         uPtrOn: { value: 0 },
         uPixelRatio: { value: pixelRatio },
         uAtlas: { value: atlas },
@@ -327,8 +332,6 @@ export default function SeaHero() {
         ripI = (ripI + 1) % RIPPLES;
         lastRip = { x, z, t: now() };
       };
-      // wall-space pointer: where the ray meets the plane through the middle of the path
-      const wallPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 30);
       const toSea = (cx: number, cy: number) => {
         const r = host.getBoundingClientRect();
         ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
@@ -336,9 +339,8 @@ export default function SeaHero() {
         if (ray.ray.intersectPlane(plane, hit)) {
           hx = THREE.MathUtils.clamp(hit.x, -xs + 4, xs - 4);
           const moved = Math.hypot(hit.x - lastRip.x, hit.z - lastRip.z);
-          if (hit.z > -120 && (moved > 3 || now() - lastRip.t > 0.6) && now() - lastRip.t > 0.12) ripple(hit.x, hit.z, openRef.current ? 0.5 : 0.9);
+          if (hit.z > -120 && (moved > 3 || now() - lastRip.t > 0.6) && now() - lastRip.t > 0.12) ripple(hit.x, hit.z, openRef.current ? 0.2 : 0.55);
         }
-        if (openRef.current && ray.ray.intersectPlane(wallPlane, hit)) u.uPtr.value.set(hit.x, hit.y);
       };
       const onMove = (e: PointerEvent) => {
         ptrOn = true;
@@ -350,14 +352,14 @@ export default function SeaHero() {
       const divide = (e?: PointerEvent) => {
         if (e) toSea(e.clientX, e.clientY);
         if (openRef.current) {
-          if (e) ripple(hit.x, -20, 1.4); // a press on the open sea sends a surge down the walls
+          if (e) ripple(hit.x, hit.z, 0.6); // a press on the open sea sends a surge down the walls
           return;
         }
         openRef.current = true;
         target = { cx: small ? 0 : hx * 0.4, w: small ? 3.4 : 5.5, front: -170 };
         shake = 1;
         u.uSurge.value = 1;
-        ripple(target.cx, 6, 1.6);
+        ripple(target.cx, 6, 0.9);
         setOpened(true);
       };
       host.addEventListener("pointermove", onMove);
@@ -380,25 +382,28 @@ export default function SeaHero() {
         const raw = Math.min(clock.getDelta(), 0.25);
         const t = clock.elapsedTime;
         u.uTime.value = reduced ? 0 : t;
-        u.uPtrOn.value += ((ptrOn && openRef.current ? 1 : 0) - u.uPtrOn.value) * Math.min(raw * 5, 1);
+        u.uPtrOn.value += ((ptrOn && openRef.current ? 1 : 0) - u.uPtrOn.value) * Math.min(raw * 3, 1);
+        u.uPtr.value.x += (ndc.x - u.uPtr.value.x) * Math.min(raw * 8, 1);
+        u.uPtr.value.y += (ndc.y - u.uPtr.value.y) * Math.min(raw * 8, 1);
+        u.uAspect.value = camera.aspect;
         if (!reduced && t > nextSwell) {
-          ripple((Math.random() - 0.5) * xs * 1.4, -10 - Math.random() * 50, 0.6 + Math.random() * 0.5);
-          nextSwell = t + 2.5 + Math.random() * 3;
+          ripple((Math.random() - 0.5) * xs * 1.4, -10 - Math.random() * 50, 0.25 + Math.random() * 0.2);
+          nextSwell = t + 4 + Math.random() * 4;
         }
         u.uCx.value += (target.cx - u.uCx.value) * Math.min(raw * 1.5, 1);
         u.uW.value += (target.w - u.uW.value) * Math.min(raw * 1.2, 1);
         // the division runs from the shore to the horizon in about four seconds
         u.uFront.value += (target.front - u.uFront.value) * Math.min(raw * 0.55, 1);
-        u.uSurge.value = Math.max(0.15 * (openRef.current ? 1 : 0), u.uSurge.value - raw * 0.25);
+        u.uSurge.value = Math.max(0, u.uSurge.value - raw * 0.2);
         shake = Math.max(0, shake - raw * 0.5);
         look.x += (ndc.x - look.x) * Math.min(raw * 2.5, 1);
         look.y += (ndc.y - look.y) * Math.min(raw * 2.5, 1);
         // the camera walks a little way in once the way is open, and leans with the pointer
         const go = THREE.MathUtils.clamp((20 - u.uFront.value) / 190, 0, 1);
-        const sh = shake * shake * 0.35;
+        const sh = shake * shake * 0.12; // a low rumble, not a jitter
         camera.position.set(
-          u.uCx.value * go + look.x * (1.4 - go * 0.6) + (Math.random() - 0.5) * sh,
-          5.2 - go * 1.6 + look.y * 0.6 + (Math.random() - 0.5) * sh,
+          u.uCx.value * go + look.x * (1.4 - go * 0.6) + Math.sin(t * 13) * sh,
+          5.2 - go * 1.6 + look.y * 0.6 + Math.sin(t * 9 + 1.3) * sh * 0.6,
           14 - go * 10,
         );
         camera.lookAt(u.uCx.value * go + look.x * 2.0, 0.4 + go * 1.2 + look.y * 1.2, -40);

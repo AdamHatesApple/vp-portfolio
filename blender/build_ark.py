@@ -19,7 +19,7 @@ From Scripture (Genesis 6:14–16, 7:16, 8:6, 8:13):
   * the tsohar "finished to a cubit above": meaning uncertain.
 Reconstruction, after the Ark Encounter (Answers in Genesis, Williamstown KY), not in the text:
   * a ship-like hull: tapered, raked bow with rising sheer, narrower stern.
-  * the tall bow fin ("wind-catcher") and the skeg under the stern.
+  * the skeg under the stern. (The Ark Encounter's tall bow fin was left out at Adam's request.)
   * the tsohar as a skylight running along the roof, one cubit high.
   * the roof shape, plank sizes, frames, the aisle and stall layout, the door's deck and
     position, the hatch position, the stores and the ramps.
@@ -59,8 +59,11 @@ CAP_RISE = 1.4
 DOOR = dict(x0=-96.0, x1=-84.0, z0=DECKS[2], z1=DECKS[2] + 8.0)  # side opening, top level (reconstruction)
 HATCH = dict(x0=-6.0, x1=6.0, y0=SKY_C, y1=SKY_C + 6.0)  # window in the roof (reconstruction)
 AISLE = 8.0
-LAMP_H = 6.0
-LAMPS = [(float(x), 0.0, (DECKS[d] + (0.5 if d == 0 else 0.0)) + LAMP_H) for d in range(3) for x in range(-100, 101, 25)]
+LAMP_H = 4.2  # flame height above the floor
+# small clay oil lamps on brackets on the aisle posts, alternating sides (illustrative: the text mentions none)
+LAMPS = [(float(x), float((1 if i % 2 else -1) * (8.0 / 2 - 0.85)), (DECKS[d] + (0.5 if d == 0 else 0.0)) + LAMP_H)
+         for d in range(3) for i, x in enumerate(range(-105, 90, 30))]
+BULKHEADS = (112.0, -124.0)  # solid frames closing the narrow bow and stern
 STALL = 15.0
 STALL_X0, STALL_X1 = -105.0, 90.0  # stalls stand in the straight part of the hull
 
@@ -423,7 +426,7 @@ def xs_between(a, c, step):
     pts = [a]
     x = a
     while x < c - 1e-6:
-        s = step if (XS + 2 < x < XB - 32) else 2.5
+        s = step if (XS + 2 < x < XB - 32) else (0.6 if x > L / 2 - 14 else 2.5)
         x = min(x + s, c)
         pts.append(x)
     return pts
@@ -521,27 +524,6 @@ def build_roof(b, wood):
     b.slab(wood, outer, inner, lambda p: (p.x / 8.0, abs(p.y) / 8.0))
 
 
-def fin_skins(half=0.75):
-    """The bow fin (Ark Encounter's 'wind-catcher'): a planked blade rising from the bow."""
-    xr = XB - 26
-    xst = L / 2 + BOW_RAKE * (top(L / 2) - H) - 0.5
-    zst = roof_profile(xst - 1.0, 0)
-    tip_x, tip_z = xst + 13.0, 74.0
-    outer, inner = [], []
-    for u in np.linspace(0, 1, 40):
-        x = xr + (tip_x - xr) * u
-        zt = roof_profile(min(x, xst - 1.0), 0) + (tip_z - roof_profile(min(x, xst - 1.0), 0)) * u ** 2.6
-        if x <= xst:
-            zb = roof_profile(x, 0) - 0.3
-        else:
-            zb = zst + (tip_z - zst) * ((x - xst) / (tip_x - xst)) ** 0.75
-        zb = min(zb, zt)
-        th = half * (1 - 0.6 * u)
-        outer.append([(x, th, zb), (x, th, zt)])
-        inner.append([(x, -th, zb), (x, -th, zt)])
-    return outer, inner
-
-
 def build(bake=False):
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
@@ -583,7 +565,7 @@ def build(bake=False):
             b.slab(pitch_in, outer[i0:i1 + 1], inner[i0:i1 + 1], lambda p: (p.x / 16.0, p.z / 8.0))
         b.finish()
 
-    # --- Bottom, stern transom, stem, bow fin and skeg ----------------------
+    # --- Bottom, stern transom, stem and skeg -------------------------------
     b = Builder("Hull_Ends", [wood, pitch, timber])
     xs = [x for x in xs_between(-L / 2, L / 2 + 10, 6.0) if half_w(x, keel(x)) > 0.4]
     outer, inner = [], []
@@ -617,11 +599,8 @@ def build(bake=False):
     for zz in np.linspace(keel(L / 2 - 12), top(L / 2) + 0.5, 16):
         x = L / 2 + BOW_RAKE * (zz - H)
         stem.append((x, zz))
-    sp = [(x - 3.0, z) for x, z in stem] + [(x + 0.8, z) for x, z in reversed(stem)]
-    b.prism(timber, sp, -1.3, 1.3)
-    # bow fin
-    fo, fi = fin_skins()
-    b.slab(wood, fo, fi, lambda p: (p.x / 20.0, p.z / 8.0))
+    sp = [(x - 4.0, z) for x, z in stem] + [(x + 0.9, z) for x, z in reversed(stem)]
+    b.prism(timber, sp, -1.5, 1.5)
     # skeg under the stern
     sk = [(XS + 6, 0.0), (-L / 2 + 6, -3.5), (-L / 2 - 7, -3.5), (-L / 2 - 7, -1.0), (-L / 2, keel(-L / 2) + 0.5)]
     sk += [(x, keel(x) + 0.2) for x in np.linspace(-L / 2 + 4, XS + 4, 6)]
@@ -733,12 +712,16 @@ def build(bake=False):
             for side in (-1, 1):
                 b.lathe(straw, x + rnd.uniform(-2, 2), side * rnd.uniform(AISLE / 2 + 1, w - 1), flo + 0.1,
                         [(0.0, 0), (2.6, 0.05), (2.2, 0.9), (1.2, 1.8), (0.0, 2.1)], segs=10, squash=0.8, wobble=0.2)
-        # hanging clay lamps over the aisle (illustrative: the text mentions none)
+        # clay oil lamps (saucer lamps with a pinched spout) on wooden brackets on the posts
         for (lx, ly, lz) in LAMPS:
             if abs(lz - (flo + LAMP_H)) < 0.01:
-                b.lathe(clay, lx, ly, lz - 0.35, [(0.0, 0), (0.35, 0.05), (0.42, 0.22), (0.12, 0.3), (0.0, 0.3)], segs=10)
-                b.lathe(lamp, lx, ly, lz - 0.05, [(0.0, 0), (0.08, 0.05), (0.04, 0.3), (0.0, 0.36)], segs=6)
-                b.box(timber, lx, ly, (lz + top_z) / 2 + 0.1, 0.06, 0.06, top_z - lz - 0.2)
+                sd = 1 if ly > 0 else -1
+                shelf = lz - 0.32
+                b.box(timber, lx, ly, shelf - 0.06, 1.1, 0.9, 0.12, jitter=0.01)
+                b.box(timber, lx, ly + sd * 0.3, shelf - 0.5, 0.12, 0.12, 0.9, rx=sd * 0.6)
+                b.lathe(clay, lx, ly, shelf, [(0.0, 0), (0.22, 0.01), (0.36, 0.08), (0.4, 0.16), (0.3, 0.18), (0.0, 0.12)], segs=14, squash=0.82, wobble=0.04)
+                b.lathe(clay, lx + 0.36, ly, shelf + 0.08, [(0.0, 0), (0.09, 0.0), (0.07, 0.1), (0.0, 0.1)], segs=6, squash=0.7)
+                b.lathe(lamp, lx + 0.4, ly, shelf + 0.17, [(0.0, 0), (0.035, 0.03), (0.045, 0.09), (0.02, 0.2), (0.0, 0.26)], segs=6)
         # ramps between levels (reconstruction)
         if d < 2:
             rx = 100 if d == 0 else -100
@@ -748,6 +731,24 @@ def build(bake=False):
             b.box(floor, rx, 0, flo + rise / 2, math.hypot(run, rise), AISLE - 2, 0.5, ry=-ang)
             for side in (-1, 1):
                 b.box(timber, rx, side * (AISLE / 2 - 0.8), flo + rise / 2 + 1.6, math.hypot(run, rise), 0.25, 0.25, ry=-ang)
+    # bulkheads: planked frames closing off the narrow bow and stern
+    for xb in BULKHEADS:
+        z = keel(xb)
+        while z < top(xb) - 1e-6:
+            h = min(1.0, top(xb) - z)
+            w = min(half_w(xb, z), half_w(xb, z + h)) - 0.05
+            b.box(pitch_in, xb, 0, z + h / 2, 0.5, 2 * w, h, jitter=0.002)
+            z += h
+        wt = half_w(xb, top(xb))
+        zr = top(xb)
+        while True:  # up into the roof's gable
+            yy = max(wt - (zr + 0.5 - top(xb)) / ROOF_RISE * (wt - SKY_C), 0)
+            if yy <= 0.6 or zr > roof_profile(xb, 0) + SKY_H + CAP_RISE:
+                break
+            b.box(pitch_in, xb, 0, zr + 0.5, 0.5, 2 * yy, 1.0)
+            zr += 1.0
+        for zz in (DECKS[1] - 1.0, DECKS[2] - 1.0):
+            b.box(timber, xb - math.copysign(0.5, xb), 0, zz, 0.6, 2 * half_w(xb, zz) - 1.2, 0.9)
     b.finish()
 
     # --- Door (hinged at its bottom edge so the site can swing it) -------
@@ -851,11 +852,11 @@ def bake_lightmaps(samples=64):
     lr = random.Random(5)
     for i, (x, y, z) in enumerate(LAMPS):
         ld = bpy.data.lights.new(f"lamp{i}", "POINT")
-        ld.energy = 4200 * lr.uniform(0.75, 1.25)
-        ld.color = (1.0, 0.58, 0.28)
-        ld.shadow_soft_size = 0.35
+        ld.energy = 3600 * lr.uniform(0.8, 1.2)
+        ld.color = (1.0, 0.52, 0.22)
+        ld.shadow_soft_size = 0.12
         lo = bpy.data.objects.new(ld.name, ld)
-        lo.location = (x, y, z - 0.2)
+        lo.location = (x + 0.4, y, z - 0.02)
         sc.collection.objects.link(lo)
     # grey daylight through the skylight (one reading of Gen 6:16)
     zsky = roof_profile(0, SKY_C) + 0.35 + SKY_H / 2

@@ -111,6 +111,8 @@ export const oceanFragment = /* glsl */ `
   uniform vec3 uSkyHigh;
   uniform vec3 uGlow;
   uniform vec3 uHaze;
+  uniform float uDay;
+  uniform vec3 uSunDir;
   uniform mat4 uArkInv;
   uniform float uHull[80];
   uniform vec2 uHullRange;
@@ -156,8 +158,8 @@ export const oceanFragment = /* glsl */ `
     sky += vec3(0.62, 0.68, 0.9) * uFlash * (0.1 + 0.9 * pow(max(dot(r, uFlashDir), 0.0), 10.0));
 
     // body: near black; light passes through the thin tops of steep waves
-    vec3 deep = vec3(0.003, 0.010, 0.013);
-    vec3 scatter = vec3(0.008, 0.032, 0.034);
+    vec3 deep = mix(vec3(0.003, 0.010, 0.013), vec3(0.012, 0.05, 0.075), uDay);
+    vec3 scatter = mix(vec3(0.008, 0.032, 0.034), vec3(0.02, 0.09, 0.1), uDay);
     float crest = smoothstep(-2.0, 12.0, vHeight);
     vec3 water = deep + scatter * crest * crest * (0.35 + 0.65 * pow(max(dot(v, vec3(-n.x, 0.2, -n.z)), 0.0), 2.0));
     water += scatter * uFlash * 1.5 * crest;
@@ -178,9 +180,11 @@ export const oceanFragment = /* glsl */ `
     // glints where lightning catches the water
     vec3 hv = normalize(uFlashDir + v);
     col += vec3(1.0, 0.98, 0.94) * pow(max(dot(n, hv), 0.0), 300.0) * uFlash * 1.2;
+    // sun glitter once the sky clears
+    col += vec3(1.0, 0.93, 0.8) * pow(max(dot(n, normalize(uSunDir + v)), 0.0), 400.0) * uDay * 3.0;
 
     // spray and rain thicken toward the horizon
-    float haze = 1.0 - exp(-pow(dist * (0.00055 + 0.0006 * uStorm), 1.25));
+    float haze = 1.0 - exp(-pow(dist * (0.00055 + 0.0006 * uStorm) * (1.0 - 0.6 * uDay), 1.25));
     col = mix(col, uHaze * (1.0 + uFlash * 1.2), haze);
     gl_FragColor = vec4(col, 1.0);
   }
@@ -206,7 +210,16 @@ export const skyFragment = /* glsl */ `
   uniform vec3 uSkyHigh;
   uniform vec3 uGlow;
   uniform vec3 uHaze;
+  uniform float uDay;
+  uniform vec3 uSunDir;
+  uniform float uRainbow;
   varying vec3 vDir;
+  // rough spectral colour for t: 0 violet – 1 red
+  vec3 spectrum(float t) {
+    float h = (1.0 - t) * 0.78;
+    vec3 c = clamp(abs(fract(h + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
+    return c * smoothstep(0.0, 0.12, t) * smoothstep(1.0, 0.85, t);
+  }
   ${noise}
   void main() {
     vec3 d = normalize(vDir);
@@ -217,15 +230,19 @@ export const skyFragment = /* glsl */ `
     float billow = fbm(uv * 1.1 + drift * 1.8 + base * 1.4);
     float scud = fbm(uv * 2.6 + drift * 4.0);
     float clouds = base * 0.65 + billow * 0.45;
-    float cover = mix(0.25, 0.95, uStorm);
+    float cover = mix(mix(0.25, 0.95, uStorm), 0.12, uDay);
     float density = smoothstep(0.75 - cover * 0.45, 1.0 - cover * 0.35, clouds);
 
     vec3 col = mix(uSkyLow, uSkyHigh, smoothstep(-0.02, 0.5, h));
     // where the clouds part (as the storm passes), warm light breaks through
-    col += uGlow * (1.0 - density) * (0.25 + 0.75 * smoothstep(0.35, 0.0, h)) * (1.0 - uStorm * 0.85);
+    col += uGlow * (1.0 - density) * (0.25 + 0.75 * smoothstep(0.35, 0.0, h)) * (1.0 - uStorm * 0.85) * (1.0 - uDay * 0.85);
     // heavy, layered undersides; torn scud racing low
     vec3 cloudCol = mix(uSkyLow * 0.55, uSkyHigh * 1.25, smoothstep(0.45, 0.95, billow));
-    col = mix(col, cloudCol, density);
+    // fair-weather cumulus: sunlit tops, soft grey bellies
+    float sunSide = 0.5 + 0.5 * dot(normalize(vec3(d.x, 0.0, d.z) + 1e-4), normalize(vec3(uSunDir.x, 0.0, uSunDir.z) + 1e-4));
+    vec3 dayCloud = mix(vec3(0.62, 0.66, 0.72), vec3(1.05, 1.0, 0.94), smoothstep(0.4, 0.95, billow) * (0.6 + 0.4 * sunSide));
+    cloudCol = mix(cloudCol, dayCloud, uDay);
+    col = mix(col, cloudCol, density * mix(1.0, 0.85, uDay));
     col = mix(col, uSkyLow * 0.4, smoothstep(0.6, 0.85, scud) * uStorm * smoothstep(0.35, 0.02, h) * 0.7);
 
     // lightning: the cloud deck lights from within, brightest at the strike
@@ -238,6 +255,31 @@ export const skyFragment = /* glsl */ `
     // rain curtains hanging from the cloud base
     float shafts = smoothstep(0.45, 0.8, fbm(vec2(atan(d.z, d.x) * 9.0 + uTime * 0.05, 0.5)));
     col = mix(col, uHaze * (1.0 + uFlash * 2.0), shafts * uStorm * smoothstep(0.22, 0.0, h) * 0.55);
+    // after the Flood: the sun, the last rain moving off, the bow in the cloud (Gen 9:13)
+    if (uDay > 0.001) {
+      float sd = max(dot(d, uSunDir), 0.0);
+      col += vec3(1.0, 0.86, 0.62) * (pow(sd, 6.0) * 0.35 + pow(sd, 60.0) * 0.6 + pow(sd, 3000.0) * 30.0) * uDay;
+      vec3 anti = -uSunDir;
+      float ca = dot(d, anti);
+      // the departing storm: grey rain behind the bow, low in the sky opposite the sun
+      float away = smoothstep(0.2, 0.9, dot(normalize(vec3(d.x, 0.0, d.z) + 1e-4), normalize(vec3(anti.x, 0.0, anti.z))));
+      float rainWall = away * smoothstep(0.55, 0.0, h) * (0.55 + 0.45 * fbm(vec2(atan(d.z, d.x) * 6.0, h * 3.0) + uTime * 0.01));
+      col = mix(col, vec3(0.34, 0.38, 0.45), rainWall * uDay * 0.55);
+      // rays from the sun's side, converging on the antisolar point (anticrepuscular rays)
+      vec3 ax = normalize(cross(anti, vec3(0.0, 1.0, 0.0)));
+      vec3 ay = cross(ax, anti);
+      float ang = atan(dot(d, ay), dot(d, ax));
+      float rays = smoothstep(0.45, 0.85, fbm(vec2(ang * 7.0, uTime * 0.02)));
+      col += vec3(1.0, 0.9, 0.7) * rays * 0.05 * uDay * smoothstep(-0.2, 0.6, ca) * smoothstep(-0.02, 0.25, h);
+      // rainbow: primary 40.6°–42.4°, secondary 50°–53.5° (colours reversed), dark band between
+      float th = degrees(acos(clamp(ca, -1.0, 1.0)));
+      float vis = uRainbow * smoothstep(-0.01, 0.06, h) * (0.55 + 0.45 * rainWall / max(away, 0.3));
+      vec3 bow1 = spectrum((th - 40.2) / 2.6);
+      vec3 bow2 = spectrum(1.0 - (th - 50.0) / 3.8) * 0.3;
+      col *= 1.0 - vis * 0.12 * smoothstep(42.0, 43.0, th) * smoothstep(50.5, 49.5, th);
+      col *= 1.0 + vis * 0.1 * smoothstep(40.0, 30.0, th) * smoothstep(5.0, 25.0, th);
+      col += (bow1 + bow2) * vis * 0.32;
+    }
     col = mix(col, uHaze * (1.0 + uFlash * 1.5), smoothstep(0.08, -0.03, h));
     gl_FragColor = vec4(col, 1.0);
   }
@@ -356,6 +398,8 @@ export type StormFrame = {
   drop: number; // the sea sinks away for the cutaway diagram
   camera: import("three").PerspectiveCamera;
   arkMatrix: import("three").Matrix4;
+  day?: number; // 0 storm light – 1 clear sky after the Flood
+  rainbow?: number;
 };
 
 export function createStorm(
@@ -368,6 +412,10 @@ export function createStorm(
   const skyHigh = new THREE.Color("#0b0c0f");
   const glow = new THREE.Color("#8a6a3c");
   const haze = new THREE.Color("#1c1f24");
+  const dayLow = new THREE.Color("#a9c8e2");
+  const dayHigh = new THREE.Color("#1d55a6");
+  const dayHaze = new THREE.Color("#a8bfd2");
+  const dayGlow = new THREE.Color("#c99a5a");
 
   const shared = {
     uTime: { value: 0 },
@@ -383,6 +431,9 @@ export function createStorm(
     uSkyHigh: { value: skyHigh.clone() },
     uGlow: { value: glow.clone() },
     uHaze: { value: haze.clone() },
+    uDay: { value: 0 },
+    uSunDir: { value: new THREE.Vector3(-0.68, 0.174, -0.712).normalize() },
+    uRainbow: { value: 0 },
   };
 
   // --- Ocean: a grid dense near the camera, coarse toward the horizon -----
@@ -559,6 +610,15 @@ export function createStorm(
     shared.uSkyHigh.value.copy(skyHigh).lerp(new THREE.Color("#1d2230"), 1 - s);
     shared.uHaze.value.copy(haze).lerp(new THREE.Color("#3a3833"), 1 - s);
     shared.uGlow.value.copy(glow).multiplyScalar(0.3 + (1 - s) * 1.4);
+    const day = f.day ?? 0;
+    shared.uDay.value = day;
+    shared.uRainbow.value = f.rainbow ?? 0;
+    if (day > 0) {
+      shared.uSkyLow.value.lerp(dayLow, day);
+      shared.uSkyHigh.value.lerp(dayHigh, day);
+      shared.uHaze.value.lerp(dayHaze, day);
+      shared.uGlow.value.lerp(dayGlow, day);
+    }
 
     // lightning: often in the storm, never after it
     if (storm > 0.45 && outside > 0.2) {
@@ -594,7 +654,7 @@ export function createStorm(
     // rain
     rainU.uTime.value = time;
     rainU.uCenter.value.copy(camera.position);
-    rainU.uOpacity.value = outside * (0.25 + 0.75 * storm);
+    rainU.uOpacity.value = outside * (0.25 + 0.75 * storm) * (1 - day);
     rain.visible = rainU.uOpacity.value > 0.01;
 
     // spray from the bow where it slams into the waves, and spindrift off the crests

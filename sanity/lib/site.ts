@@ -37,7 +37,7 @@ export type HeroSectionData = Base & {
   image?: SanityImage
   buttons?: Link[] | null
 }
-export type ArkStop = 'sail' | 'measure' | 'door' | 'decks' | 'rooms' | 'creatures' | 'eight' | 'window'
+export type ArkStop = 'sail' | 'measure' | 'door' | 'decks' | 'rooms' | 'creatures' | 'eight' | 'window' | 'ararat'
 export type ArkChapter = {
   _key: string
   stop?: ArkStop | null
@@ -51,6 +51,8 @@ export type ArkChapter = {
 export type ArkJourneySectionData = Base & {
   _type: 'arkJourneySection'
   chapters?: ArkChapter[] | null
+  finaleTitle?: string | null
+  finaleText?: string | null
 }
 export type TextSectionData = Base & {
   _type: 'textSection'
@@ -269,7 +271,7 @@ function legacyHome(raw: RawSettings): Section[] {
             text: 'The length of the ark shall be three hundred cubits, the breadth of it fifty cubits, and the height of it thirty cubits.',
             reference: 'Genesis 6:15',
           },
-          note: 'The text gives only the dimensions. The ship-like hull, the bow fin, the skeg under the stern and the skylight along the roof follow the Ark Encounter reconstruction (Answers in Genesis, Kentucky, 2016), one interpretation among many.',
+          note: 'The text gives only the dimensions. The ship-like hull, the skeg under the stern and the skylight along the roof follow the Ark Encounter reconstruction (Answers in Genesis, Kentucky, 2016), one interpretation among many.',
         },
         {
           _key: 'door',
@@ -333,7 +335,23 @@ function legacyHome(raw: RawSettings): Section[] {
           verse: {text: 'and, lo, in her mouth was an olive leaf pluckt off.', reference: 'Genesis 8:11'},
           note: 'Where the window was is not described; it is shown here in the roof.',
         },
+        {
+          _key: 'ararat',
+          stop: 'ararat',
+          eyebrow: 'Genesis 8:4 · 9:13',
+          title: 'Upon the mountains of Ararat.',
+          body:
+            'The waters went down until the tops of the mountains were seen. After Noah came out, God set his bow in the cloud as the token of his covenant with the earth.',
+          verse: {
+            text: 'I do set my bow in the cloud, and it shall be for a token of a covenant between me and the earth.',
+            reference: 'Genesis 9:13',
+          },
+          note:
+            'The text says "the mountains of Ararat" (the land of Urartu), not one peak; the snow-capped volcano follows later tradition. The rainbow came after they left the ark, and is shown here together.',
+        },
       ],
+      finaleTitle: 'BTTB MOVEMENT',
+      finaleText: 'Back to the Bible Movement',
     },
     {
       _key: 'about',

@@ -251,6 +251,7 @@ export const arkJourneySection = defineType({
                   {title: 'Living creatures and food (inside, second level)', value: 'creatures'},
                   {title: 'Eight people (inside, top level)', value: 'eight'},
                   {title: 'The window and the dove (outside, above)', value: 'window'},
+                  {title: 'Resting on Ararat, rainbow (last; ends with the big title)', value: 'ararat'},
                 ],
               },
               validation: (rule) => rule.required(),
@@ -278,6 +279,18 @@ export const arkJourneySection = defineType({
           },
         }),
       ],
+    }),
+    defineField({
+      name: 'finaleTitle',
+      title: 'Closing title',
+      type: 'string',
+      description: 'Shown large when the last chapter is "Resting on Ararat": the camera pulls back and this title comes up. Leave empty for "BTTB MOVEMENT".',
+    }),
+    defineField({
+      name: 'finaleText',
+      title: 'Closing line',
+      type: 'string',
+      description: 'Small line under the closing title, e.g. "Back to the Bible Movement".',
     }),
   ],
   preview: {

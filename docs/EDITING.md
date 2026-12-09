@@ -49,5 +49,7 @@
 
 - 신약 27권 전체가 `/bible/책/장` 주소로 열립니다(예: `/bible/john/1`). 본문은 Robinson-Pierpont 2018 비잔틴 다수사본 본문(2023 보정)이고, 편집자들이 권리를 공개해 둔 본문입니다. 품사 분석과 Strong 번호는 Maurice A. Robinson, 사전 뜻은 Strong(1890)과 Dodson 사전(둘 다 퍼블릭 도메인)입니다.
 - 데이터는 `data/bible/` 에 있고, `python3 scripts/bible/build_rp2018.py <byztxt 경로> <openscriptures/strongs 경로> <Dodson 경로>` 로 다시 만듭니다.
+- 구약 39권은 히브리어 웨스트민스터 레닌그라드 사본(WLC 4.20, 퍼블릭 도메인)이고, 원형과 품사 분석은 Open Scriptures Hebrew Bible(CC BY 4.0), 사전은 OSHB가 교정한 Strong 히브리어 사전(CC BY 4.0)입니다. CC BY라서 출처 표시를 지워서는 안 됩니다. 장·절 번호는 히브리어 성경 기준이라 요엘, 말라기, 시편 표제 등에서 한글·영어 성경과 다릅니다. `python3 scripts/bible/build_wlc.py <morphhb 경로> <HebrewLexicon 경로>` 로 다시 만듭니다.
+- 목록 첫 화면은 "오늘의 말씀"입니다. 날마다 31개 구절 중 하나가 빛 글자로 나타나고, 구절은 `components/bible/daily.ts` 에서 고칩니다(그리스어 구절, KJV 영어, 한국어 직역, 하늘 번호 0~4).
 - 단어 카드의 "BTTB 해설"은 `data/lexicon/lemmas.ts` 의 한·영 해설을 원형(lemma)으로 찾아 붙입니다. 여기에 원형을 추가하면 신약 전체에서 그 단어에 해설이 붙습니다.
 - 장별 한·영 번역은 `data/bible/notes/<책코드>-<장>.json` 에 넣으면 그 장 아래에 나옵니다(지금은 마태복음 1장).

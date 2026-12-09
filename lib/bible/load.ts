@@ -1,12 +1,13 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { lemmaDictionary } from "../../data/lexicon/lemmas";
-import { BOOKS, type Book } from "./books";
+import { booksOf, type Book } from "./books";
+import { parseOshb } from "./oshb";
 // note: the BTTB note for the article (G3588) was written for one verse, so it is not shown elsewhere
 import { parseRobinson } from "./robinson";
 
 /** One word as stored: [surface form with punctuation, Strong's number(s), Robinson parsing code]. */
-type RawToken = [string, number | number[], string];
+type RawToken = [string, number | number[], string, string?];
 type RawVerse = { v: number; p: 0 | 1; w: RawToken[] };
 type StrongsEntry = { lemma: string; translit: string; pron: string; def: string; deriv: string; kjv: string; brief: string; full: string };
 
@@ -16,7 +17,7 @@ export type LexEntry = StrongsEntry & {
   gloss: string; // short English gloss for the interlinear line
   ko?: string; // BTTB Korean meaning, where written
   bttb?: { meaningEn: string; meaningKo: string; originEn: string; originKo: string };
-  dist: number[]; // occurrences in each of the 27 books, in BOOKS order
+  dist: number[]; // occurrences in each book of the same testament, in canonical order
 };
 export type ChapterData = {
   verses: Verse[];
@@ -56,32 +57,54 @@ function shortKo(n: number, ko?: string) {
   return ko ? ko.split(/[,;(]/)[0].trim() : undefined;
 }
 
-/** Occurrences of each Strong's number in each book, counted once over the whole New Testament. */
-let distIndex: Map<number, number[]> | null = null;
-async function distribution() {
-  if (distIndex) return distIndex;
+const dir = (b: Book) => (b.testament === "ot" ? "wlc" : "rp2018");
+
+/** Occurrences of each Strong's number in each book, counted once per testament. */
+const distIndex: Partial<Record<"ot" | "nt", Map<number, number[]>>> = {};
+async function distribution(t: "ot" | "nt") {
+  if (distIndex[t]) return distIndex[t]!;
+  const books = booksOf(t);
   const idx = new Map<number, number[]>();
-  for (const [bi, b] of BOOKS.entries()) {
-    const d = await json<{ chapters: RawVerse[][] }>(`rp2018/${b.code}.json`);
+  for (const [bi, b] of books.entries()) {
+    const d = await json<{ chapters: RawVerse[][] }>(`${dir(b)}/${b.code}.json`);
     for (const ch of d.chapters)
       for (const v of ch)
         for (const [, s] of v.w)
           for (const n of Array.isArray(s) ? s : [s]) {
             let row = idx.get(n);
-            if (!row) idx.set(n, (row = new Array(BOOKS.length).fill(0)));
+            if (!row) idx.set(n, (row = new Array(books.length).fill(0)));
             row[bi]++;
           }
   }
-  distIndex = idx;
+  distIndex[t] = idx;
   return idx;
 }
 
+type HebrewEntry = { lemma: string; translit: string; pron: string; pos: string; lang: string; def: string; first: string; kjv: string; deriv: string };
+let hebrewCache: Record<string, StrongsEntry & { first: string }> | null = null;
+/** Strong's Hebrew in the same shape as the Greek entries. */
+function hebrewLexicon(raw: Record<string, HebrewEntry>) {
+  if (!hebrewCache)
+    hebrewCache = Object.fromEntries(
+      Object.entries(raw).map(([k, e]) => [k, { lemma: e.lemma, translit: e.translit, pron: e.pron, def: e.def, deriv: e.deriv, kjv: e.kjv, brief: "", full: "", first: e.first }]),
+    );
+  return hebrewCache;
+}
+// where Strong's first defined sense is not the word's usual sense in the Hebrew Bible
+const HEBREW_GLOSS_FIX: Record<number, string> = { 430: "God", 3068: "the LORD (YHWH)", 853: "(object marker)", 834: "who, which", 3588: "that, for", 413: "to, toward", 5921: "on, over", 1961: "be, become" };
+function hebrewGloss(e: StrongsEntry & { first?: string }, n: number) {
+  if (HEBREW_GLOSS_FIX[n]) return HEBREW_GLOSS_FIX[n];
+  if (e.first) return e.first;
+  return ((e.kjv || "").split(/[,;.]/)[0] ?? "").replace(/[×+]/g, "").replace(/\([^)]*\)/g, "").trim();
+}
+
 export async function loadChapter(book: Book, chapter: number): Promise<ChapterData | null> {
-  const data = await json<{ chapters: RawVerse[][] }>(`rp2018/${book.code}.json`);
+  const ot = book.testament === "ot";
+  const data = await json<{ chapters: RawVerse[][] }>(`${dir(book)}/${book.code}.json`);
   const raw = data.chapters[chapter - 1];
   if (!raw) return null;
-  const strongs = await json<Record<string, StrongsEntry>>("strongs-greek.json");
-  const dist = await distribution();
+  const strongs = ot ? hebrewLexicon(await json<Record<string, HebrewEntry>>("strongs-hebrew.json")) : await json<Record<string, StrongsEntry>>("strongs-greek.json");
+  const dist = await distribution(book.testament);
   const verses: Verse[] = raw
     .filter((v) => v.w.length)
     .map((v) => ({ v: v.v, para: v.p === 1, words: v.w.map(([t, s, c]) => ({ t, s: Array.isArray(s) ? s : [s], c })) }));
@@ -90,14 +113,14 @@ export async function loadChapter(book: Book, chapter: number): Promise<ChapterD
   for (const v of verses)
     for (const w of v.words) {
       if (!codes[w.c]) {
-        const p = parseRobinson(w.c);
+        const p = ot ? parseOshb(w.c) : parseRobinson(w.c);
         codes[w.c] = { en: p.en, ko: p.ko };
       }
       for (const n of w.s) {
         if (lex[n] || !strongs[n]) continue;
         const e = strongs[n];
-        const b = bttbFor(e.lemma);
-        lex[n] = { ...e, gloss: shortGloss(e, n), ko: shortKo(n, b?.meaningKo), bttb: b && n !== 3588 ? { meaningEn: b.meaningEn, meaningKo: b.meaningKo, originEn: b.originEn, originKo: clean(b.originKo) } : undefined, dist: dist.get(n) ?? [] };
+        const b = ot ? undefined : bttbFor(e.lemma);
+        lex[n] = { ...e, gloss: ot ? hebrewGloss(e, n) : shortGloss(e, n), ko: shortKo(n, b?.meaningKo), bttb: b && n !== 3588 ? { meaningEn: b.meaningEn, meaningKo: b.meaningKo, originEn: b.originEn, originKo: clean(b.originKo) } : undefined, dist: dist.get(n) ?? [] };
       }
     }
   let notes: ChapterData["notes"] = null;

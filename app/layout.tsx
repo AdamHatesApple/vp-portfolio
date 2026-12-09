@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { EB_Garamond, Geist_Mono, Inter, Noto_Serif } from "next/font/google";
+import { EB_Garamond, Geist_Mono, Inter, Noto_Serif, Noto_Serif_Hebrew } from "next/font/google";
 import "./globals.css";
 import Cursor from "../components/motion/Cursor";
 import ScrollProgress from "../components/motion/ScrollProgress";
@@ -33,6 +33,14 @@ const geistMono = Geist_Mono({
 const greekSerif = Noto_Serif({
   variable: "--font-greek-serif",
   subsets: ["greek", "greek-ext"],
+  weight: ["400"],
+  display: "swap",
+});
+
+// Hebrew Bible text under /bible (with vowel points and accents)
+const hebrewSerif = Noto_Serif_Hebrew({
+  variable: "--font-hebrew",
+  subsets: ["hebrew"],
   weight: ["400"],
   display: "swap",
 });
@@ -72,7 +80,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       lang="en"
       data-tone="ink"
       data-scroll-behavior="smooth"
-      className={`${display.variable} ${ui.variable} ${geistMono.variable} ${greekSerif.variable}`}
+      className={`${display.variable} ${ui.variable} ${geistMono.variable} ${greekSerif.variable} ${hebrewSerif.variable}`}
     >
       <body className="grain antialiased">
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[200] focus:bg-paper focus:px-4 focus:py-2 focus:text-ink">

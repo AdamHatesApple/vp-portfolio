@@ -343,8 +343,20 @@ class Builder:
             except ValueError:
                 return
             f.material_index = mi
-            for loop in f.loops:
-                loop[self.uv].uv = uvfun(loop.vert.co)
+            uvs = [uvfun(loop.vert.co) for loop in f.loops]
+            # A face seen edge-on by uvfun (e.g. a hull end under a side mapping) gets a squashed UV,
+            # and the normal map's tangent frame breaks into pixel blocks. Box-map those faces instead.
+            cs = [loop.vert.co for loop in f.loops]
+            a3 = f.calc_area() / 64.0
+            a2 = 0.5 * abs(sum(uvs[k][0] * uvs[k - 1][1] - uvs[k - 1][0] * uvs[k][1] for k in range(len(uvs))))
+            if a3 > 1e-9 and a2 < 0.3 * a3:
+                f.normal_update()
+                n = f.normal
+                ax = max(range(3), key=lambda k: abs(n[k]))
+                i, j = [(1, 2), (0, 2), (0, 1)][ax]
+                uvs = [(c[i] / 8.0, c[j] / 8.0) for c in cs]
+            for loop, uv in zip(f.loops, uvs):
+                loop[self.uv].uv = uv
 
         for i in range(n - 1):
             for j in range(m - 1):
@@ -820,7 +832,7 @@ def build(bake=False):
 # ---------------------------------------------------------------- baked light
 LIGHTMAP_DIR = os.path.join(ROOT, "public", "models", "lightmaps")
 LM_SCALE = 4.0  # lightmaps are stored divided by this, so bright lamps do not clip
-LIGHTMAPS = {"Interior": 3072, "Hull_Port": 1024, "Hull_Starboard": 1024, "Hull_Ends": 1024, "Roof": 1024, "Door": 512, "Hatch": 512, "Light_Band": 256}
+LIGHTMAPS = {"Interior": 3072, "Hull_Port": 1024, "Hull_Starboard": 1024, "Hull_Ends": 4096, "Roof": 1024, "Door": 512, "Hatch": 512, "Light_Band": 256}
 
 
 def add_lightmap_uvs():
@@ -885,7 +897,10 @@ def bake_lightmaps(samples=64):
     bk.margin = 6
     bk.target = "IMAGE_TEXTURES"
     os.makedirs(LIGHTMAP_DIR, exist_ok=True)
+    only = [a.split("=", 1)[1].split(",") for a in sys.argv if a.startswith("--only=")]
     for name, size in LIGHTMAPS.items():
+        if only and name not in only[0]:
+            continue  # keep the existing lightmap (its UVs are rebuilt identically)
         ob = bpy.data.objects[name]
         img = bpy.data.images.new("lm_" + name, size, size, float_buffer=True)
         nodes = []
@@ -900,7 +915,7 @@ def bake_lightmaps(samples=64):
             o.select_set(o == ob)
         bpy.context.view_layer.objects.active = ob
         t = __import__("time").time()
-        sc.cycles.samples = 160 if name == "Interior" else samples  # the interior is seen up close
+        sc.cycles.samples = 160 if name in ("Interior", "Hull_Ends") else samples  # seen up close / many small islands
         bpy.ops.object.bake(type="DIFFUSE", uv_layer="Lightmap")
         a = np.empty(len(img.pixels), np.float32)
         img.pixels.foreach_get(a)

@@ -234,8 +234,13 @@ export default function StudyRoomHero({ image, video, focus = { x: 0.345, y: 0.6
             <p className="label justify-center !text-ink/70">
               Word for today · <span lang="ko">오늘의 말씀</span>
             </p>
-            <p lang="grc" className="mt-5 text-2xl text-[#3a2208] sm:text-4xl" style={{ fontFamily: "var(--font-greek-serif), serif" }}>
-              {v.greek}
+            <p
+              lang={v.lang}
+              dir={v.lang === "hbo" ? "rtl" : "ltr"}
+              className="mt-5 text-2xl text-[#3a2208] sm:text-4xl"
+              style={{ fontFamily: v.lang === "hbo" ? "var(--font-hebrew), serif" : "var(--font-greek-serif), serif" }}
+            >
+              {v.orig}
             </p>
             <p className="mt-4 font-serif text-lg italic leading-snug text-[#1e1206] sm:text-2xl">{v.kjv}</p>
             <p lang="ko" className="mt-3 text-sm leading-7 text-[#2a1a0a]/80">

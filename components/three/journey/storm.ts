@@ -230,7 +230,10 @@ export const skyFragment = /* glsl */ `
     float billow = fbm(uv * 1.1 + drift * 1.8 + base * 1.4);
     float scud = fbm(uv * 2.6 + drift * 4.0);
     float clouds = base * 0.65 + billow * 0.45;
-    float cover = mix(mix(0.25, 0.95, uStorm), 0.12, uDay);
+    // after the Flood: a bank of cumulus gathers round the sun, so it shines from behind cloud
+    float sd = max(dot(d, uSunDir), 0.0);
+    clouds += (fbm(uv * 4.3 + drift * 3.0 + billow) - 0.5) * 0.2 * uDay; // torn, wind-eroded edges
+    float cover = mix(mix(0.25, 0.95, uStorm), 0.1 + 0.62 * pow(sd, 5.0), uDay);
     float density = smoothstep(0.75 - cover * 0.45, 1.0 - cover * 0.35, clouds);
 
     vec3 col = mix(uSkyLow, uSkyHigh, smoothstep(-0.02, 0.5, h));
@@ -241,6 +244,10 @@ export const skyFragment = /* glsl */ `
     // fair-weather cumulus: sunlit tops, soft grey bellies
     float sunSide = 0.5 + 0.5 * dot(normalize(vec3(d.x, 0.0, d.z) + 1e-4), normalize(vec3(uSunDir.x, 0.0, uSunDir.z) + 1e-4));
     vec3 dayCloud = mix(vec3(0.62, 0.66, 0.72), vec3(1.05, 1.0, 0.94), smoothstep(0.4, 0.95, billow) * (0.6 + 0.4 * sunSide));
+    // toward the sun the clouds are backlit: grey-blue cores, thin edges blazing (a silver lining)
+    float back = pow(sd, 3.0);
+    dayCloud = mix(dayCloud, vec3(0.42, 0.45, 0.53) * (0.8 + 0.4 * billow), back * smoothstep(0.35, 0.95, density));
+    dayCloud += vec3(1.9, 1.55, 1.05) * pow(sd, 10.0) * (1.0 - smoothstep(0.08, 0.6, density)) * 1.4;
     cloudCol = mix(cloudCol, dayCloud, uDay);
     col = mix(col, cloudCol, density * mix(1.0, 0.85, uDay));
     col = mix(col, uSkyLow * 0.4, smoothstep(0.6, 0.85, scud) * uStorm * smoothstep(0.35, 0.02, h) * 0.7);
@@ -257,8 +264,14 @@ export const skyFragment = /* glsl */ `
     col = mix(col, uHaze * (1.0 + uFlash * 2.0), shafts * uStorm * smoothstep(0.22, 0.0, h) * 0.55);
     // after the Flood: the sun, the last rain moving off, the bow in the cloud (Gen 9:13)
     if (uDay > 0.001) {
-      float sd = max(dot(d, uSunDir), 0.0);
-      col += vec3(1.0, 0.86, 0.62) * (pow(sd, 6.0) * 0.35 + pow(sd, 60.0) * 0.6 + pow(sd, 3000.0) * 30.0) * uDay;
+      float sunVis = 1.0 - smoothstep(0.3, 0.75, density);
+      col += vec3(1.0, 0.86, 0.62) * (pow(sd, 8.0) * 0.12 + pow(sd, 80.0) * 0.45 * (0.3 + 0.7 * sunVis) + pow(sd, 2500.0) * 40.0 * sunVis) * uDay;
+      // shafts of light fanning out from behind the cloud (crepuscular rays)
+      vec3 sx = normalize(cross(uSunDir, vec3(0.0, 1.0, 0.0)));
+      vec3 sy = cross(sx, uSunDir);
+      float sang = atan(dot(d, sy), dot(d, sx));
+      float shafts2 = smoothstep(0.42, 0.9, fbm(vec2(sang * 9.0, uTime * 0.025))) * smoothstep(0.55, 0.0, fbm(vec2(sang * 3.0 + 5.0, 1.0)) - 0.2);
+      col += vec3(1.0, 0.84, 0.55) * shafts2 * pow(sd, 4.0) * (1.0 - pow(sd, 400.0)) * (1.0 - density * 0.6) * 0.55 * uDay;
       vec3 anti = -uSunDir;
       float ca = dot(d, anti);
       // the departing storm: grey rain behind the bow, low in the sky opposite the sun

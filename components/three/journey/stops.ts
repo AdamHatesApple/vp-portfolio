@@ -5,8 +5,9 @@
  *
  * `inside` (0–1) is how much the camera rides with the ark rather than the sea.
  * `cut` (0–1) opens the cutaway: the near side and the roof are sliced away.
- * When the last chapter is `ararat`, the scroll runs on for OUTRO more screens:
- * the camera pulls far back and the closing wordmark comes up.
+ * When the last chapter is `ararat`, the scroll runs on for OUTRO more screens: the
+ * camera circles the ark until the sun is behind it and the rainbow is ahead (a rainbow
+ * always stands opposite the sun), then pulls far back while the wordmark comes up.
  */
 export type StopId = "sail" | "measure" | "door" | "decks" | "rooms" | "creatures" | "eight" | "window" | "ararat";
 
@@ -35,9 +36,9 @@ export const STOPS: Record<StopId, Stop> = {
   creatures: { pos: [-40, 15.5, 0], look: [30, 12.5, -8], fov: 58, inside: 1, cut: 0, door: 1, hatch: 0, sea: 0.6, lamp: 1 },
   eight: { pos: [40, 24.2, 2], look: [95, 22.5, -6], fov: 56, inside: 1, cut: 0, door: 1, hatch: 0, sea: 0.6, lamp: 1 },
   window: { pos: [-90, 110, -240], look: [0, 36, 0], fov: 40, inside: 0.5, cut: 0, door: 1, hatch: 1, sea: 0.1, lamp: 0 },
-  // resting on the mountains of Ararat, clear sky and the bow in the cloud (Gen 8:4, 9:13)
-  ararat: { pos: [-330, 34, -500], look: [0, 92, 0], fov: 55, inside: 0, cut: 0, door: 0, hatch: 1, sea: 0, lamp: 0, day: 1, land: 1 },
+  // resting on the mountains of Ararat, looking toward the sun (Gen 8:4); the outro turns round to the bow (Gen 9:13)
+  ararat: { pos: [414, 40, 434], look: [0, 70, 0], fov: 55, inside: 0, cut: 0, door: 0, hatch: 1, sea: 0, lamp: 0, day: 1, land: 1 },
 };
 
 /** The camera pulls back from the last stop while the closing title comes up. */
-export const OUTRO = 1.5;
+export const OUTRO = 2.4;

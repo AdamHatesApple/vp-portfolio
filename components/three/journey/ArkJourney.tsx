@@ -484,8 +484,10 @@ export default function ArkJourney({
 
         const p = THREE.MathUtils.clamp(progress.current, 0, maxP);
         shown += (p - shown) * (1 - Math.exp(-realDt * 5));
-        // past the last stop: the closing pull-back
-        const outro = smooth(THREE.MathUtils.clamp(shown - last, 0, 1));
+        // past the last stop: turn round to the rainbow, then the closing pull-back
+        const past = Math.max(shown - last, 0);
+        const turn = smooth(THREE.MathUtils.clamp(past / 0.9, 0, 1));
+        const outro = smooth(THREE.MathUtils.clamp((past - 0.8) / 0.9, 0, 1));
         const i0 = Math.min(Math.floor(shown), Math.max(last - 1, 0));
         const i1 = Math.min(i0 + 1, last);
         const t = last === 0 ? 0 : smooth(THREE.MathUtils.clamp(shown - i0, 0, 1));
@@ -529,6 +531,13 @@ export default function ArkJourney({
         // on a phone the frame is narrow: lean toward the bow so the fin stays in view
         if (!wide) camLook.x += 55 * (1 - inside) * (1 - land);
         // the closing shot: pull far back and up while the title comes in
+        if (turn > 0) {
+          // circle the ark: from facing the sun to having it at our back
+          tmpB.copy(camPos).sub(camLook).applyAxisAngle(tmpA.set(0, 1, 0), -Math.PI * turn);
+          camPos.copy(camLook).add(tmpB);
+          // then tilt up toward the bow (more in portrait, so its crown is in frame)
+          camLook.y += turn * (wide ? 40 : 260);
+        }
         if (outro > 0) {
           camPos.sub(camLook).multiplyScalar(1 + outro * 2.6).add(camLook);
           camPos.y += outro * 520;
@@ -551,7 +560,7 @@ export default function ArkJourney({
         camera.rotateZ(sn(0.9, 1.0) * shake * 1.6);
         camera.rotateX(sn(1.3, 4.0) * shake);
         camera.rotateY(sn(1.1, 7.0) * shake * 0.7);
-        camera.fov = k((s) => s.fov) + (wide ? 0 : 12);
+        camera.fov = k((s) => s.fov) + (wide ? 0 : 12) + turn * 20; // wider once turned, so the whole bow fits
         camera.updateProjectionMatrix();
 
         // cutaway planes (in the ark's frame, then to world)
@@ -570,12 +579,12 @@ export default function ArkJourney({
         const interior = k((s) => s.lamp);
         lantern.position.copy(camPos).add(new THREE.Vector3(0, -1.6, 0));
         lantern.intensity = (baked ? 6 : 55) * interior;
-        scene.environmentIntensity = mix(mix(mix(0.12, 0.5, 1 - stormLevel), 0.02, interior), 0.4, day);
+        scene.environmentIntensity = mix(mix(mix(0.12, 0.5, 1 - stormLevel), 0.02, interior), 0.12 + 0.28 * turn, day);
         moon.intensity = mix(mix(mix(1.5, 2.4, 1 - stormLevel), 0.4, interior), 2.6, day);
         moon.color.copy(moonColor).lerp(sunColor, day);
         if (day > 0) moon.position.set(500, 420, 650).lerp(tmpB.copy(storm.uniforms.uSunDir.value).multiplyScalar(900), day);
         rim.intensity = 0.35 * (1 - day);
-        skyFill.intensity = day * 0.8;
+        skyFill.intensity = day * (0.3 + 0.5 * turn); // backlit ark reads as a silhouette against the sun
         moteU.uOpacity.value = interior * (0.45 + weight("creatures") * 1.1);
         peopleU.uOpacity.value = interior * weight("eight") * 1.0;
         deckLights.forEach((l) => (l.intensity = (baked ? 0 : 150) * cut));
@@ -611,8 +620,8 @@ export default function ArkJourney({
         dust.position.copy(camera.position);
         finish.uniforms.uTime.value = time;
         finish.uniforms.uTrans.value = trans * 0.35;
-        bloom.strength = mix(0.45 + interior * 0.25, 0.12, day);
-        bloom.threshold = mix(0.72, 0.97, day);
+        bloom.strength = mix(0.45 + interior * 0.25, mix(0.3, 0.12, turn), day); // the sun blooms; the rainbow scene stays crisp
+        bloom.threshold = mix(0.72, mix(0.9, 0.97, turn), day);
         finish.uniforms.uVignette.value = mix(0.6, 0.28, day);
         composer.render();
       };

@@ -32,6 +32,7 @@ const GLYPHS = [...HE_GLYPHS, ...GR_GLYPHS];
 const GRID = 8;
 const CELL = 96;
 const RIPPLES = 8;
+const TRAIL = 24; // remembered points of the pointer's path
 
 const vertexShader = /* glsl */ `
   attribute vec2 aBase;
@@ -48,6 +49,8 @@ const vertexShader = /* glsl */ `
   uniform vec2 uPtr;      // pointer in normalised screen coordinates
   uniform float uAspect;
   uniform float uPtrOn;
+  uniform vec4 uTrail[${TRAIL}];   // screen x, y, time, strength
+  uniform vec2 uTrailV[${TRAIL}];  // direction the pointer was moving
   uniform float uPixelRatio;
   varying float vGlyph;
   varying float vAlpha;
@@ -107,14 +110,31 @@ const vertexShader = /* glsl */ `
     }
 
     vec4 mv = modelViewMatrix * vec4(x, y, b.y, 1.0);
-    // the pointer parts the letters right under it, like a hand drawn through water:
-    // measured on screen, so only what is under the cursor moves, never a whole wall
+    // the pointer's path scatters the letters it passes: each one is flung out along
+    // the stroke and into depth (toward or away from the eye), drifts, then slowly
+    // gathers back to its place. Measured on screen, so only what the cursor crossed moves.
     vec4 clip = projectionMatrix * mv;
     vec2 sp = clip.xy / clip.w;
-    vec2 dv = (sp - uPtr) * vec2(uAspect, 1.0);
-    float dd = length(dv);
-    float touch = uPtrOn * exp(-dd * dd / 0.018) * smoothstep(-6.0, -12.0, mv.z);
-    mv.xy += (dv / max(dd, 1e-3)) * touch * (-mv.z) * 0.07;
+    vec3 rnd = vec3(fract(aSeed * 91.7), fract(aSeed * 53.3 + 0.3), fract(aSeed * 17.9 + 0.7)) * 2.0 - 1.0;
+    vec3 disp = vec3(0.0);
+    for (int i = 0; i < ${TRAIL}; i++) {
+      vec4 q = uTrail[i];
+      float age = uTime - q.z;
+      if (q.w <= 0.0 || age < 0.0 || age > 7.0) continue;
+      vec2 dv = (sp - q.xy) * vec2(uAspect, 1.0);
+      float fall = exp(-dot(dv, dv) / 0.009);
+      if (fall < 0.02) continue;
+      // out fast (about half a second), back slowly (several seconds)
+      float env = smoothstep(0.0, 0.45, age) * exp(-age * 0.55);
+      vec2 away = dv / max(length(dv), 1e-3);
+      vec2 swirl = vec2(-away.y, away.x) * rnd.x * min(age, 2.0) * 0.4;
+      vec2 dir = away * 0.6 + uTrailV[i] * 0.9 + rnd.xy * 0.55 + swirl;
+      disp.xy += dir * fall * env * q.w;
+      disp.z += rnd.z * fall * env * q.w * 1.6;
+    }
+    disp /= 1.0 + length(disp) * 0.35; // many strokes over one place don't send letters off screen
+    float scatter = clamp(length(disp), 0.0, 1.0);
+    mv.xyz += vec3(disp.xy * 0.12, disp.z * 0.28) * (-mv.z);
     gl_Position = projectionMatrix * mv;
     gl_PointSize = (26.0 + aSeed * 8.0) * uPixelRatio * (1.0 / -mv.z) * 9.0;
 
@@ -126,7 +146,8 @@ const vertexShader = /* glsl */ `
     vec3 deep = vec3(0.12, 0.34, 0.42);
     vec3 foam = vec3(0.86, 0.95, 1.0);
     vColor = mix(deep, foam, max(crestC, wall * 0.85));
-    vColor += vec3(0.9, 0.75, 0.45) * touch * 0.7; // warm where touched
+    vColor = mix(vColor, vec3(1.0, 0.86, 0.6), scatter * 0.55); // letters catch gold light as they fly
+    vAlpha *= 1.0 - scatter * 0.25;
   }
 `;
 
@@ -275,6 +296,8 @@ export default function SeaHero() {
         uRip: { value: Array.from({ length: RIPPLES }, () => new THREE.Vector4(0, 0, -99, 0)) },
         uPtr: { value: new THREE.Vector2(0, -9) },
         uAspect: { value: 1 },
+        uTrail: { value: Array.from({ length: TRAIL }, () => new THREE.Vector4(0, 0, -99, 0)) },
+        uTrailV: { value: Array.from({ length: TRAIL }, () => new THREE.Vector2()) },
         uPtrOn: { value: 0 },
         uPixelRatio: { value: pixelRatio },
         uAtlas: { value: atlas },
@@ -342,9 +365,29 @@ export default function SeaHero() {
           if (hit.z > -120 && (moved > 3 || now() - lastRip.t > 0.6) && now() - lastRip.t > 0.12) ripple(hit.x, hit.z, openRef.current ? 0.2 : 0.55);
         }
       };
+      // remember the pointer's path as a ring of points; each one scatters what it crossed
+      let trailI = 0;
+      let lastT = { x: 0, y: 0, t: -1 };
+      const mark = () => {
+        const dt = now() - lastT.t;
+        const dx = ndc.x - lastT.x;
+        const dy = ndc.y - lastT.y;
+        const dist = Math.hypot(dx * camera.aspect, dy);
+        if (lastT.t < 0 || dt > 0.5) {
+          lastT = { x: ndc.x, y: ndc.y, t: now() };
+          return;
+        }
+        if (dist < 0.035 || reduced) return;
+        const speed = Math.min(dist / Math.max(dt, 0.016), 3);
+        u.uTrail.value[trailI].set(ndc.x, ndc.y, now(), 0.35 + Math.min(speed, 2) * 0.4);
+        u.uTrailV.value[trailI].set((dx * camera.aspect) / dist, dy / dist);
+        trailI = (trailI + 1) % TRAIL;
+        lastT = { x: ndc.x, y: ndc.y, t: now() };
+      };
       const onMove = (e: PointerEvent) => {
         ptrOn = true;
         toSea(e.clientX, e.clientY);
+        mark();
       };
       const onLeave = () => (ptrOn = false);
       let target = { cx: 0, w: 0, front: 20 };

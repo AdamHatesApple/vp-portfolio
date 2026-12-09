@@ -103,6 +103,7 @@ export const oceanVertex = /* glsl */ `
 
 export const oceanFragment = /* glsl */ `
   uniform float uTime;
+  uniform float uTravel;
   uniform float uStorm;
   uniform vec3 uCamera;
   uniform float uFlash;
@@ -176,6 +177,31 @@ export const oceanFragment = /* glsl */ `
     foam = clamp(foam, 0.0, 1.0) * exp(-dist * 0.0009);
     vec3 foamCol = vec3(0.16, 0.175, 0.185) * (0.7 + 0.3 * up) + vec3(0.7, 0.75, 0.9) * uFlash * 0.8;
     col = mix(col, foamCol, foam * 0.8);
+
+    // the hull parts the sea: white water hugging the sides, a bow wave spreading in two arms
+    // (about the Kelvin angle, 19.5°), and a churned wake behind the stern
+    {
+      float bowX = uHullRange.y, sternX = uHullRange.x;
+      float hw = hullW(local.x);
+      float sideD = max(abs(local.z) - max(hw, 0.0), 0.0);
+      float aft = clamp((bowX - local.x) / (bowX - sternX), 0.0, 1.0);
+      vec2 wq = vec2(vWorld.x + uTravel, vWorld.z);
+      float n1 = fbm(wq * 0.16 + vec2(t * 0.5, t * 0.1));
+      float n2 = fbm(wq * 0.55 - vec2(t * 1.1, 0.0));
+      float band = hw > 0.0 ? exp(-sideD / mix(10.0, 4.0, aft)) * mix(1.2, 0.6, aft) : 0.0;
+      float behind = max(bowX - local.x, 0.0);
+      float armZ = behind * 0.354 + 3.0;
+      float arm = exp(-pow((abs(local.z) - armZ) / (2.5 + behind * 0.05), 2.0))
+        * smoothstep(bowX + 6.0, bowX - 6.0, local.x) * exp(-behind * 0.005);
+      float wakeLen = max(sternX - local.x, 0.0);
+      float wake = step(local.x, sternX) * exp(-pow(local.z / (8.0 + wakeLen * 0.22), 2.0)) * exp(-wakeLen * 0.007);
+      // where a wave stands up the hull, the white water is thickest
+      float slam = smoothstep(4.0, 12.0, vHeight) * band;
+      float part = (band + arm * 0.8 + wake * 0.75 + slam) * uStorm;
+      float lacy = smoothstep(0.3, 0.75, n1 + n2 * 0.55 + part * 0.35 - 0.25);
+      float wf = clamp(part * lacy * 1.5, 0.0, 1.0) * exp(-dist * 0.0007);
+      col = mix(col, foamCol * 1.3, wf * 0.92);
+    }
 
     // glints where lightning catches the water
     vec3 hv = normalize(uFlashDir + v);
@@ -601,6 +627,7 @@ export function createStorm(
   spray.frustumCulled = false;
   scene.add(spray);
   let cursor = 0;
+  let frame = 0;
   const emit = (x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, kind = 0) => {
     const i = cursor;
     cursor = (cursor + 1) % SPRAY;
@@ -612,7 +639,7 @@ export function createStorm(
     sKind[i] = kind;
   };
   /** A burst of water: a sheet of drops thrown along (nx, nz) and up, with a little mist. */
-  const burst = (x: number, y: number, z: number, nx: number, nz: number, up: number, out: number, count: number) => {
+  const burst = (x: number, y: number, z: number, nx: number, nz: number, up: number, out: number, count: number, bx: number, bz: number) => {
     const tx = -nz, tz = nx; // along the hull
     for (let k = 0; k < count; k++) {
       const o = out * (0.4 + Math.random() * 0.8);
@@ -620,11 +647,11 @@ export function createStorm(
       const u = up * (0.45 + Math.random() * 0.75);
       emit(
         x + tx * (Math.random() - 0.5) * 3, y + Math.random(), z + tz * (Math.random() - 0.5) * 3,
-        nx * o + tx * along, u, nz * o + tz * along,
-        0.05 + Math.random() * 0.16, 1.1 + Math.random() * 1.2,
+        nx * o + tx * along + bx, u, nz * o + tz * along + bz,
+        0.05 + Math.random() * 0.16, 0.7 + Math.random() * 0.7,
       );
     }
-    if (Math.random() < 0.6) emit(x, y + 2, z, nx * out * 0.4 - 6, up * 0.35, nz * out * 0.4, 5 + Math.random() * 7, 2 + Math.random(), 1);
+    if (Math.random() < 0.5) emit(x, y + 0.8, z, nx * out * 0.5 + bx - 4, up * 0.15, nz * out * 0.5 + bz, 3 + Math.random() * 4, 1.2 + Math.random() * 0.8, 1);
   };
   const hullW = (x: number) => {
     const [x0, x1] = opts.hullRange;
@@ -766,6 +793,12 @@ export function createStorm(
     if (storm > 0.3 && outside > 0.1 && dt > 0) {
       const m = f.arkMatrix;
       const e = m.elements;
+      const back = { x: -e[0] * 10, z: -e[2] * 10 };
+      {
+        const bl = Math.hypot(e[0], e[2]) || 1;
+        back.x /= bl;
+        back.z /= bl;
+      }
       for (const pt of ring) {
         const w = hullW(pt.x);
         if (w < 0.5) continue;
@@ -777,8 +810,9 @@ export function createStorm(
         pt.init = true;
         // the bow drives into the sea, so it throws the most
         const bow = Math.max(0, (pt.x - opts.hullRange[1] * 0.4) / (opts.hullRange[1] * 0.6));
-        const hit = Math.max(0, climb) * (0.6 + 1.4 * bow) * (rel > -3 ? 1 : 0);
+        let hit = Math.max(0, climb) * (0.6 + 1.4 * bow) * (rel > -3 ? 1 : 0);
         pt.jit = (Math.random() - 0.5) * pt.span;
+        if (bow > 0.75 && rel > -2 && Math.random() < 0.35 * storm) hit = Math.max(hit, 5 + bow * 4);
         if (hit < 4 || Math.random() > storm * 0.9) continue;
         // outward normal: local ±z, nudged forward toward the bow ends
         local.set(bow * 0.5, 0, pt.side).normalize();
@@ -786,7 +820,7 @@ export function createStorm(
         const nz = e[2] * local.x + e[10] * local.z;
         const nl = Math.hypot(nx, nz) || 1;
         const strength = Math.min(hit, 18) * storm;
-        burst(tmp.x, wh, tmp.z, nx / nl, nz / nl, 6 + strength * 2.2, 3 + strength * 0.8, Math.min(14, 3 + Math.floor(strength)));
+        burst(tmp.x, wh, tmp.z, nx / nl, nz / nl, 2 + strength * 0.55, 5 + strength * 0.9, Math.min(12, 3 + Math.floor(strength)), back.x, back.z);
       }
       const n = Math.floor(storm * (opts.small ? 3 : 7));
       for (let k = 0; k < n; k++) {
@@ -795,9 +829,10 @@ export function createStorm(
         const x = camera.position.x + Math.cos(ang) * rr;
         const z = camera.position.z + Math.sin(ang) * rr;
         const h = waterHeight(x, z, time);
-        if (h > 6 * storm) burst(x, h - f.drop, z, -1, 0, 4 + Math.random() * 6, 10 + Math.random() * 10, 4);
+        if (h > 6 * storm) burst(x, h - f.drop, z, -1, 0, 1 + Math.random() * 2.5, 9 + Math.random() * 8, 4, 0, 0);
       }
     }
+    frame++;
     for (let i = 0; i < SPRAY; i++) {
       if (sLife[i] <= 0) continue;
       const mist = sKind[i] > 0.5;
@@ -807,6 +842,7 @@ export function createStorm(
       sPos[i * 3 + 1] += sVel[i * 3 + 1] * dt;
       sPos[i * 3 + 2] += sVel[i * 3 + 2] * dt;
       sLife[i] = Math.max(0, sLife[i] - dt * sFade[i]);
+      if (!mist && sVel[i * 3 + 1] < 0 && (i & 3) === (frame & 3) && sPos[i * 3 + 1] < waterHeight(sPos[i * 3], sPos[i * 3 + 2], time) - f.drop) sLife[i] = 0;
     }
     sprayGeo.attributes.position.needsUpdate = true;
     sprayGeo.attributes.aLife.needsUpdate = true;

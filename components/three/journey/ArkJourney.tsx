@@ -404,7 +404,7 @@ export default function ArkJourney({
           tmpA.set((d.a[0] + end[0]) / 2, (d.a[1] + end[1]) / 2, (d.a[2] + end[2]) / 2);
           if (d.along === "length") tmpA.y += 5;
           if (d.along === "height") tmpA.x -= 9;
-          if (d.along === "breadth") tmpA.y += 5;
+          if (d.along === "breadth") tmpA.y += wide ? 5 : -9; // below the line on a phone, clear of the length label
           tmpA.applyMatrix4(ark.matrixWorld).project(camera);
           const r = host.getBoundingClientRect();
           const visible = tmpA.z < 1 && w > 0.01;

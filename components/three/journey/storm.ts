@@ -270,7 +270,7 @@ export const skyFragment = /* glsl */ `
       vec3 ay = cross(ax, anti);
       float ang = atan(dot(d, ay), dot(d, ax));
       float rays = smoothstep(0.45, 0.85, fbm(vec2(ang * 7.0, uTime * 0.02)));
-      col += vec3(1.0, 0.9, 0.7) * rays * 0.05 * uDay * smoothstep(-0.2, 0.6, ca) * smoothstep(-0.02, 0.25, h);
+      col += vec3(1.0, 0.9, 0.7) * rays * 0.035 * uDay * smoothstep(-0.2, 0.6, ca) * smoothstep(-0.02, 0.25, h);
       // rainbow: primary 40.6°–42.4°, secondary 50°–53.5° (colours reversed), dark band between
       float th = degrees(acos(clamp(ca, -1.0, 1.0)));
       float vis = uRainbow * smoothstep(-0.01, 0.06, h) * (0.55 + 0.45 * rainWall / max(away, 0.3));

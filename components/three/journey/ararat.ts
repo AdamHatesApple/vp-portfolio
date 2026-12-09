@@ -65,7 +65,7 @@ export function araratHeight(x: number, z: number) {
   const wz = z * 0.0011 + fbm(x * 0.0007 - 5.3, z * 0.0007 + 2.9, 3) * 1.6;
   const spurs = ridged(wx, wz, 6);
   const fine = fbm(x * 0.009, z * 0.009, 4);
-  const amp = 60 + 0.28 * -cone;
+  const amp = 60 + 0.4 * -cone;
   let h = cone + rough * ((spurs - 0.42) * amp + (fine - 0.5) * (14 + 0.03 * -cone));
   // the bed: nearly flat, a little rubble so it does not look machined
   h += (1 - rough) * (fbm(x * 0.05, z * 0.05, 3) - 0.5) * 1.6;
@@ -103,7 +103,7 @@ function rockTexture(THREE: Three, size: number) {
         f *= 2;
         a *= 0.5;
       }
-      const g = Math.max(0, Math.min(255, Math.round(v * 255)));
+      const g = Math.max(0, Math.min(255, Math.round((0.5 + (v - 0.5) * 0.55) * 255)));
       const i = (y * size + x) * 4;
       data[i] = data[i + 1] = data[i + 2] = g;
       data[i + 3] = 255;
@@ -155,7 +155,7 @@ export function createArarat(THREE: Three, scene: import("three").Scene, opts: {
   const uv: number[] = [];
   for (const v of verts) {
     pos.push(v[0], v[1], v[2]);
-    uv.push(v[0] / 140, v[2] / 140 + v[1] / 220);
+    uv.push(v[0] / 60, v[2] / 60 + v[1] / 90);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
@@ -174,7 +174,7 @@ export function createArarat(THREE: Three, scene: import("three").Scene, opts: {
     const wz = z * 0.0011 + fbm(x * 0.0007 - 5.3, z * 0.0007 + 2.9, 3) * 1.6;
     const spur = ridged(wx, wz, 4);
     c.copy(rock).lerp(scree, Math.min(1, Math.max(0, (flat - 0.55) * 2.5)) * 0.7);
-    const snowLine = 0.16 + (n - 0.5) * 0.2;
+    const snowLine = 0.22 + (n - 0.5) * 0.2;
     const sn = Math.min(1, Math.max(0, (snowLine - u) * 9)) * Math.min(1, Math.max(0, (flat - 0.72) * 5));
     const bed = Math.hypot(Math.max(Math.abs(x) - 158, 0), Math.max(Math.abs(z) - 30, 0)) < 40 ? 0.15 : 1;
     c.lerp(snow, sn * bed);
@@ -190,7 +190,7 @@ export function createArarat(THREE: Three, scene: import("three").Scene, opts: {
     vertexColors: true,
     map: rockTex,
     bumpMap: rockTex,
-    bumpScale: 6,
+    bumpScale: 3,
     roughness: 0.95,
     metalness: 0,
     envMapIntensity: 0.4,

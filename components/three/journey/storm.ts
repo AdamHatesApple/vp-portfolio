@@ -784,9 +784,9 @@ export function createStorm(
     // low mist: denser, hugs the water where it broke, then thins away
     for (let k = 0; k < 2; k++) {
       emitMist(
-        x + nx * (1 + Math.random() * 4) + tx * (Math.random() - 0.5) * 8, y + 0.3 + Math.random(), z + nz * (1 + Math.random() * 4) + tz * (Math.random() - 0.5) * 8,
+        x + nx * (1 + Math.random() * 4) + tx * (Math.random() - 0.5) * 8, y + 1.5 + Math.random() * 2.5, z + nz * (1 + Math.random() * 4) + tz * (Math.random() - 0.5) * 8,
         nx * out * 0.35 + bx * 0.4, 0, nz * out * 0.35 + bz * 0.4,
-        1.8 + Math.random() * 1.6, 1.4 + Math.random() * 1.0, 1,
+        3.5 + Math.random() * 3, 1.8 + Math.random() * 1.2, 1,
       );
     }
     // high mist: big and faint, rises out of the break and is carried off by the wind
@@ -794,7 +794,7 @@ export function createStorm(
       emitMist(
         x + nx * (1 + Math.random() * 3) + tx * (Math.random() - 0.5) * 6, y + 1 + Math.random() * 2, z + nz * (1 + Math.random() * 3) + tz * (Math.random() - 0.5) * 6,
         nx * out * 0.25 + bx * 0.3, 2.5 + Math.random() * 2.5, nz * out * 0.25 + bz * 0.3,
-        4 + Math.random() * 4, 3 + Math.random() * 2,
+        5.5 + Math.random() * 5, 3 + Math.random() * 2,
       );
     }
   };
@@ -1009,11 +1009,19 @@ export function createStorm(
       if (mLife[i] <= 0) continue;
       const sd = mSeed[i] * 50;
       mVel[i * 3] += ((mLow[i] ? -6 : -11) - mVel[i * 3]) * dt * 0.9 + Math.sin(time * 1.3 + sd) * 2.5 * dt;
-      mVel[i * 3 + 1] += ((mLow[i] ? 0 : 2.2) - mVel[i * 3 + 1]) * dt * (mLow[i] ? 3 : 0.8);
+      mVel[i * 3 + 1] += ((mLow[i] ? -2.5 : 2.2) - mVel[i * 3 + 1]) * dt * (mLow[i] ? 2 : 0.8);
       mVel[i * 3 + 2] += (0 - mVel[i * 3 + 2]) * dt * 0.9 + Math.cos(time * 1.1 + sd) * 2.5 * dt;
       mPos[i * 3] += mVel[i * 3] * dt;
       mPos[i * 3 + 1] += mVel[i * 3 + 1] * dt;
       mPos[i * 3 + 2] += mVel[i * 3 + 2] * dt;
+      if (mLow[i] && (i & 3) === (frame & 3)) {
+        // heavy mist settles onto the water and rides it
+        const floor = waterHeight(mPos[i * 3], mPos[i * 3 + 2], time) - f.drop + 0.6;
+        if (mPos[i * 3 + 1] < floor) {
+          mPos[i * 3 + 1] = floor;
+          mVel[i * 3 + 1] = Math.max(mVel[i * 3 + 1], 0);
+        }
+      }
       mLife[i] = Math.max(0, mLife[i] - dt * mFade[i]);
     }
     mistGeo.attributes.position.needsUpdate = true;

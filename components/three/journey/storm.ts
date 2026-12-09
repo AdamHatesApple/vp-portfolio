@@ -495,14 +495,20 @@ const mistFragment = /* glsl */ `
   ${noise}
   void main() {
     vec2 p = gl_PointCoord - 0.5;
-    if (vLow > 0.5) p.y *= 2.6; // low mist lies flat on the water
+    if (vLow > 0.5) p.y *= 2.2; // low mist lies flat on the water
+    // each puff is shaped by warped noise, so its outline is torn and wispy, never a circle
+    float ang = vSeed * 6.2832;
+    vec2 q = mat2(cos(ang), -sin(ang), sin(ang), cos(ang)) * p * 2.4;
+    float drift = (1.0 - vLife) * 0.9;
+    vec2 w = vec2(fbm(q * 1.3 + vSeed * 19.0 + drift), fbm(q * 1.3 + vSeed * 7.0 + 5.2 - drift));
+    float d = fbm(q * 1.9 + w * 2.0 + vSeed * 3.0);
     float r2 = dot(p, p) * 4.0;
-    if (r2 > 1.0) discard;
-    // a smooth falloff broken by a slow, large-scale noise: no hard edges anywhere
-    float n = vnoise(gl_PointCoord * 2.2 + vSeed * 23.0 + (1.0 - vLife) * 0.5);
-    float body = pow(1.0 - r2, 2.0) * (0.6 + 0.4 * n);
+    float mask = clamp(1.0 - r2, 0.0, 1.0);
+    if (mask <= 0.0) discard;
+    float body = smoothstep(0.42, 0.85, d + mask * 0.55 - 0.25) * mask;
+    body *= 0.7 + 0.5 * vnoise(q * 4.5 - w + drift * 2.0); // fine inner texture
     float life = smoothstep(1.0, 0.8, vLife) * vLife; // fades in as it forms, then thins out
-    float a = body * life * uOpacity * (vLow > 0.5 ? 0.3 : 0.035);
+    float a = body * life * uOpacity * (vLow > 0.5 ? 0.38 : 0.05);
     if (a < 0.002) discard;
     vec3 tint = vLow > 0.5 ? vec3(0.5, 0.53, 0.56) : vec3(0.34, 0.38, 0.44);
     gl_FragColor = vec4(tint * (vScatter + uFlash * 3.0), a);

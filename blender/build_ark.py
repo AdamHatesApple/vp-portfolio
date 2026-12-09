@@ -659,10 +659,16 @@ def build(bake=False):
                     continue
                 ang = math.atan2(wh - wl, hi - lo)
                 b.box(timber, x, side * (wl + wh) / 2, (lo + hi) / 2, 0.7, 0.8, math.hypot(hi - lo, wh - wl), rx=-side * ang, jitter=0.006)
-        # aisle posts
+        # aisle posts; on the top level they carry a tie beam that rests on the roof's inner
+        # edge beside the skylight, so the posts reach the roof instead of stopping at the eaves
         for x in np.arange(STALL_X0, STALL_X1 + 0.1, STALL):
+            pt = top_z
+            if d == 2:
+                tie = roof_profile(x, SKY_C) - T - 0.4  # centre of a 0.8-cubit tie beam under the roof boards
+                pt = tie - 0.4
+                b.box(timber, x, 0, tie, 0.9, 2 * (SKY_C + 0.6), 0.8, jitter=0.004)
             for side in (-1, 1):
-                b.box(timber, x, side * AISLE / 2, (flo + top_z) / 2, 0.8, 0.8, top_z - flo, jitter=0.006)
+                b.box(timber, x, side * AISLE / 2, (flo + pt) / 2, 0.8, 0.8, pt - flo, jitter=0.006)
         wall_h = 4.5 if d < 2 else 3.5
         for x in np.arange(STALL_X0, STALL_X1 + 0.1, STALL):
             for side in (-1, 1):

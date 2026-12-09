@@ -389,17 +389,9 @@ const sprayVertex = /* glsl */ `
     vScatter = 0.35 + 2.2 * pow(max(dot(normalize(wp - cameraPosition), uMoonDir), 0.0), 5.0);
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     vec4 c0 = projectionMatrix * mv;
-    float grow = aKind > 1.5 ? (1.0 + (1.0 - aLife) * 2.5) : 1.0; // sheets spread as they tear
+    float grow = aKind > 1.5 ? (1.0 + (1.0 - aLife) * 0.8) : aKind > 0.5 ? (1.0 + (1.0 - aLife) * 1.8) : 1.0; // sheets spread as they tear
     float r = aSize * grow * uViewport / max(-mv.z, 0.5);
-    if (aKind > 0.5 && aKind < 1.5) {
-      gl_PointSize = min(r * (1.8 - aLife * 0.6) * 2.0, 512.0);
-      gl_Position = c0;
-      vDir = vec2(0.0);
-      vRad = 0.5;
-      vPx = r;
-      return;
-    }
-    float expo = aKind > 1.5 ? 0.11 : 0.05;
+    float expo = aKind > 1.5 ? 0.14 : aKind > 0.5 ? 0.6 : 0.06;
     vec4 c1 = projectionMatrix * modelViewMatrix * vec4(position - aVel * expo, 1.0);
     vec2 n0 = c0.xy / c0.w, n1 = c1.xy / max(c1.w, 0.001);
     vec2 d = (n1 - n0) * 0.5 * uRes;
@@ -429,33 +421,83 @@ const sprayFragment = /* glsl */ `
   void main() {
     vec2 p = gl_PointCoord - 0.5;
     vec3 lit = vec3(0.36, 0.4, 0.45) * (vScatter + uFlash * 3.0);
-    if (vKind > 0.5 && vKind < 1.5) {
-      // mist: a soft, torn cloud of fine water that drifts downwind
-      float n = vnoise(gl_PointCoord * 3.0 + vSeed * 31.0 + (1.0 - vLife) * 0.8);
-      float m = exp(-dot(p, p) * 9.0) * (0.55 + 0.9 * n) * vLife * vLife * uOpacity * 0.022;
-      if (m < 0.002) discard;
-      gl_FragColor = vec4(lit * 0.9, m);
-      return;
-    }
     // distance to the streak (a capsule from head to tail)
     float h = clamp(dot(p + vDir, 2.0 * vDir) / max(dot(2.0 * vDir, 2.0 * vDir), 1e-5), 0.0, 1.0);
     vec2 q = p + vDir - 2.0 * vDir * h;
     float dist = length(q) / vRad;
     float a;
+    if (vKind > 0.5 && vKind < 1.5) {
+      // mist: fine spray blown flat by the wind; grainy (a haze of drops), not a smooth puff
+      float grain = hash(floor(gl_FragCoord.xy * 0.7) + floor(vSeed * 97.0));
+      float soft = exp(-dist * dist * 2.2);
+      float m = soft * (0.35 + 0.65 * grain) * smoothstep(0.0, 0.3, vLife) * vLife * uOpacity * 0.09;
+      if (m < 0.003) discard;
+      gl_FragColor = vec4(lit * 0.95, m);
+      return;
+    }
     if (vKind > 1.5) {
       // sheet: dense white water whose edges fray as it tears apart
-      float n = vnoise(q / vRad * 1.7 + vSeed * 13.0 + h * 2.0);
-      float edge = 1.0 - (1.0 - vLife) * 0.8;
-      a = smoothstep(edge, edge * 0.3, dist + (n - 0.5) * 0.9) * smoothstep(0.0, 0.3, vLife) * (0.5 + 0.5 * vLife);
-      a *= mix(0.55, 1.0, n);
+      // fibres run along the motion, so it reads as jets of water, not a puff
+      vec2 ax = normalize(vDir + vec2(1e-5, 0.0));
+      float across = dot(q, vec2(-ax.y, ax.x)) / vRad;
+      float fib = vnoise(vec2(across * 4.5 + vSeed * 40.0, h * 1.2 + vSeed * 7.0));
+      float edge = 1.0 - (1.0 - vLife) * 0.35;
+      a = smoothstep(edge, edge - 0.12, dist + (fib - 0.5) * 0.7) * smoothstep(0.0, 0.2, vLife);
+      a *= smoothstep(0.25, 0.55, fib + vLife * 0.35);
+      gl_FragColor = vec4(lit * (0.95 + (1.0 - h) * 0.45), a * uOpacity * 0.85);
+      if (gl_FragColor.a < 0.01) discard;
+      return;
     } else {
       // droplets: tiny and faint, so together they read as a fine rain of spray, not grains
-      a = smoothstep(1.0, 0.2, dist) * smoothstep(0.0, 0.3, vLife) * 0.45;
+      a = smoothstep(1.0, 0.5, dist) * smoothstep(0.0, 0.3, vLife) * 0.6;
       a *= min(1.0, vPx / 0.7);
     }
     a *= uOpacity;
     if (a < 0.01) discard;
     gl_FragColor = vec4(lit * (1.0 + (1.0 - h) * 0.3), a * 0.7);
+  }
+`;
+
+// Mist is its own system: soft round clouds of fine spray that hang, swell and drift downwind,
+// unlike the drops, which fly on hard ballistic arcs.
+const mistVertex = /* glsl */ `
+  attribute float aLife;
+  attribute float aSize;
+  attribute float aSeed;
+  uniform float uViewport;
+  uniform vec3 uMoonDir;
+  varying float vLife;
+  varying float vSeed;
+  varying float vScatter;
+  void main() {
+    vLife = aLife;
+    vSeed = aSeed;
+    vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz;
+    vScatter = 0.35 + 2.0 * pow(max(dot(normalize(wp - cameraPosition), uMoonDir), 0.0), 4.0);
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    float swell = 1.0 + (1.0 - aLife) * 2.2;
+    gl_PointSize = min(aSize * swell * uViewport / max(-mv.z, 0.5) * 2.0, 600.0);
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+const mistFragment = /* glsl */ `
+  uniform float uFlash;
+  uniform float uOpacity;
+  varying float vLife;
+  varying float vSeed;
+  varying float vScatter;
+  ${noise}
+  void main() {
+    vec2 p = gl_PointCoord - 0.5;
+    float r2 = dot(p, p) * 4.0;
+    if (r2 > 1.0) discard;
+    // a smooth falloff broken by a slow, large-scale noise: no hard edges anywhere
+    float n = vnoise(gl_PointCoord * 2.2 + vSeed * 23.0 + (1.0 - vLife) * 0.5);
+    float body = pow(1.0 - r2, 2.0) * (0.6 + 0.4 * n);
+    float life = smoothstep(1.0, 0.8, vLife) * vLife; // fades in as it forms, then thins out
+    float a = body * life * uOpacity * 0.06;
+    if (a < 0.002) discard;
+    gl_FragColor = vec4(vec3(0.38, 0.42, 0.47) * (vScatter + uFlash * 3.0), a);
   }
 `;
 
@@ -647,6 +689,36 @@ export function createStorm(
   );
   spray.frustumCulled = false;
   scene.add(spray);
+  const MIST = opts.small ? 500 : 1400;
+  const mPos = new Float32Array(MIST * 3);
+  const mVel = new Float32Array(MIST * 3);
+  const mLife = new Float32Array(MIST);
+  const mFade = new Float32Array(MIST);
+  const mSize = new Float32Array(MIST);
+  const mSeed = new Float32Array(MIST);
+  for (let i = 0; i < MIST; i++) mSeed[i] = Math.random();
+  const mistGeo = new THREE.BufferGeometry();
+  mistGeo.setAttribute("position", new THREE.BufferAttribute(mPos, 3));
+  mistGeo.setAttribute("aLife", new THREE.BufferAttribute(mLife, 1));
+  mistGeo.setAttribute("aSize", new THREE.BufferAttribute(mSize, 1));
+  mistGeo.setAttribute("aSeed", new THREE.BufferAttribute(mSeed, 1));
+  const mistU = { uViewport: sprayU.uViewport, uMoonDir: sprayU.uMoonDir, uFlash: shared.uFlash, uOpacity: sprayU.uOpacity };
+  const mist = new THREE.Points(
+    mistGeo,
+    new THREE.ShaderMaterial({ uniforms: mistU, vertexShader: mistVertex, fragmentShader: mistFragment, transparent: true, depthWrite: false }),
+  );
+  mist.frustumCulled = false;
+  scene.add(mist);
+  let mCursor = 0;
+  const emitMist = (x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number) => {
+    const i = mCursor;
+    mCursor = (mCursor + 1) % MIST;
+    mPos.set([x, y, z], i * 3);
+    mVel.set([vx, vy, vz], i * 3);
+    mLife[i] = 1;
+    mFade[i] = 1 / life;
+    mSize[i] = size;
+  };
   let cursor = 0;
   let frame = 0;
   const emit = (x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, kind = 0) => {
@@ -663,7 +735,7 @@ export function createStorm(
   const burst = (x: number, y: number, z: number, nx: number, nz: number, up: number, out: number, count: number, bx: number, bz: number) => {
     const tx = -nz, tz = nx; // along the hull
     // a few sheets: the white body of the splash, thrown together so they merge into a curtain
-    const sheets = Math.max(1, Math.round(count / 3));
+    const sheets = Math.max(2, count);
     const spread = (Math.random() - 0.5) * 0.6;
     for (let k = 0; k < sheets; k++) {
       const o = out * (0.6 + Math.random() * 0.5);
@@ -671,7 +743,7 @@ export function createStorm(
       emit(
         x + tx * (Math.random() - 0.5) * 4, y + Math.random() * 0.5, z + tz * (Math.random() - 0.5) * 4,
         nx * o + tx * along + bx, up * (0.6 + Math.random() * 0.5), nz * o + tz * along + bz,
-        0.7 + Math.random() * 1.1, 0.5 + Math.random() * 0.35, 2,
+        0.22 + Math.random() * 0.35, 0.45 + Math.random() * 0.3, 2,
       );
     }
     // droplets torn from the sheets: many, small, sizes skewed toward the fine end
@@ -685,12 +757,12 @@ export function createStorm(
         0.03 + 0.12 * r * r * r, 0.6 + Math.random() * 0.8,
       );
     }
-    // mist left hanging where it broke
-    for (let k = 0; k < (Math.random() < 0.5 ? 1 : 0); k++) {
-      emit(
-        x + nx * 2 + tx * (Math.random() - 0.5) * 6, y + 1 + Math.random() * 2, z + nz * 2 + tz * (Math.random() - 0.5) * 6,
-        nx * out * 0.35 + bx * 0.6 - 3, up * 0.2, nz * out * 0.35 + bz * 0.6,
-        2 + Math.random() * 2.5, 1.2 + Math.random() * 1.0, 1,
+    // mist: rises out of the break slowly and is carried off by the wind
+    for (let k = 0; k < 2; k++) {
+      emitMist(
+        x + nx * (1 + Math.random() * 3) + tx * (Math.random() - 0.5) * 6, y + 1 + Math.random() * 2, z + nz * (1 + Math.random() * 3) + tz * (Math.random() - 0.5) * 6,
+        nx * out * 0.25 + bx * 0.3, 1 + Math.random() * 2, nz * out * 0.25 + bz * 0.3,
+        2.5 + Math.random() * 3, 2.5 + Math.random() * 1.8,
       );
     }
   };
@@ -886,6 +958,21 @@ export function createStorm(
       sLife[i] = Math.max(0, sLife[i] - dt * sFade[i]);
       if (!mist && sVel[i * 3 + 1] < 0 && (i & 3) === (frame & 3) && sPos[i * 3 + 1] < waterHeight(sPos[i * 3], sPos[i * 3 + 2], time) - f.drop) sLife[i] = 0;
     }
+    // mist: light, slow, swirled; drag pulls it to the wind (toward −x) and it barely falls
+    for (let i = 0; i < MIST; i++) {
+      if (mLife[i] <= 0) continue;
+      const sd = mSeed[i] * 50;
+      mVel[i * 3] += (-11 - mVel[i * 3]) * dt * 0.9 + Math.sin(time * 1.3 + sd) * 2.5 * dt;
+      mVel[i * 3 + 1] += (0.6 - mVel[i * 3 + 1]) * dt * 1.2;
+      mVel[i * 3 + 2] += (0 - mVel[i * 3 + 2]) * dt * 0.9 + Math.cos(time * 1.1 + sd) * 2.5 * dt;
+      mPos[i * 3] += mVel[i * 3] * dt;
+      mPos[i * 3 + 1] += mVel[i * 3 + 1] * dt;
+      mPos[i * 3 + 2] += mVel[i * 3 + 2] * dt;
+      mLife[i] = Math.max(0, mLife[i] - dt * mFade[i]);
+    }
+    mistGeo.attributes.position.needsUpdate = true;
+    mistGeo.attributes.aLife.needsUpdate = true;
+    mistGeo.attributes.aSize.needsUpdate = true;
     sprayGeo.attributes.position.needsUpdate = true;
     sprayGeo.attributes.aLife.needsUpdate = true;
     sprayGeo.attributes.aSize.needsUpdate = true;
@@ -898,7 +985,7 @@ export function createStorm(
 
   const dispose = () => {
     clearBolt();
-    [geo, rainGeo, sprayGeo].forEach((g) => g.dispose());
+    [geo, rainGeo, sprayGeo, mistGeo].forEach((g) => g.dispose());
     boltCore.dispose();
     boltHalo.dispose();
   };

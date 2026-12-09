@@ -480,7 +480,7 @@ const mistVertex = /* glsl */ `
     vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz;
     vScatter = 0.35 + 2.0 * pow(max(dot(normalize(wp - cameraPosition), uMoonDir), 0.0), 4.0);
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
-    float swell = 1.0 + (1.0 - aLife) * (aLow > 0.5 ? 1.0 : 2.2);
+    float swell = 1.0 + (1.0 - aLife) * (aLow > 0.5 ? 0.8 : 3.0);
     gl_PointSize = min(aSize * swell * uViewport / max(-mv.z, 0.5) * 2.0, 600.0);
     gl_Position = projectionMatrix * mv;
   }
@@ -495,15 +495,17 @@ const mistFragment = /* glsl */ `
   ${noise}
   void main() {
     vec2 p = gl_PointCoord - 0.5;
+    if (vLow > 0.5) p.y *= 2.6; // low mist lies flat on the water
     float r2 = dot(p, p) * 4.0;
     if (r2 > 1.0) discard;
     // a smooth falloff broken by a slow, large-scale noise: no hard edges anywhere
     float n = vnoise(gl_PointCoord * 2.2 + vSeed * 23.0 + (1.0 - vLife) * 0.5);
     float body = pow(1.0 - r2, 2.0) * (0.6 + 0.4 * n);
     float life = smoothstep(1.0, 0.8, vLife) * vLife; // fades in as it forms, then thins out
-    float a = body * life * uOpacity * (vLow > 0.5 ? 0.13 : 0.06);
+    float a = body * life * uOpacity * (vLow > 0.5 ? 0.3 : 0.035);
     if (a < 0.002) discard;
-    gl_FragColor = vec4(vec3(0.38, 0.42, 0.47) * (vScatter + uFlash * 3.0), a);
+    vec3 tint = vLow > 0.5 ? vec3(0.5, 0.53, 0.56) : vec3(0.34, 0.38, 0.44);
+    gl_FragColor = vec4(tint * (vScatter + uFlash * 3.0), a);
   }
 `;
 
@@ -751,7 +753,7 @@ export function createStorm(
   const burst = (x: number, y: number, z: number, nx: number, nz: number, up: number, out: number, count: number, bx: number, bz: number) => {
     const tx = -nz, tz = nx; // along the hull
     // a few sheets: the white body of the splash, thrown together so they merge into a curtain
-    const sheets = Math.max(2, count);
+    const sheets = Math.max(1, Math.round(count / 2));
     const spread = (Math.random() - 0.5) * 0.6;
     for (let k = 0; k < sheets; k++) {
       const o = out * (0.6 + Math.random() * 0.5);
@@ -759,34 +761,34 @@ export function createStorm(
       emit(
         x + tx * (Math.random() - 0.5) * 4, y + Math.random() * 0.5, z + tz * (Math.random() - 0.5) * 4,
         nx * o + tx * along + bx, up * (0.6 + Math.random() * 0.5), nz * o + tz * along + bz,
-        0.15 + 0.85 * Math.pow(Math.random(), 2.5), 2.2 + Math.random() * 0.8, 2,
+        0.08 + 0.18 * Math.random(), 2.2 + Math.random() * 0.8, 2,
       );
     }
     // droplets torn from the sheets: many, small, sizes skewed toward the fine end
-    for (let k = 0; k < count * 3; k++) {
+    for (let k = 0; k < count * 5; k++) {
       const o = out * (0.3 + Math.random() * 1.0);
       const along = (spread + (Math.random() - 0.5) * 0.9) * out;
       const r = Math.random();
       emit(
         x + tx * (Math.random() - 0.5) * 5, y + Math.random(), z + tz * (Math.random() - 0.5) * 5,
         nx * o + tx * along + bx, up * (0.3 + Math.random() * 0.9), nz * o + tz * along + bz,
-        0.04 + 0.2 * r * r, 3.5 + Math.random() * 1.5,
+        0.025 + 0.09 * r, 3.5 + Math.random() * 1.5,
       );
     }
     // low mist: denser, hugs the water where it broke, then thins away
     for (let k = 0; k < 2; k++) {
       emitMist(
         x + nx * (1 + Math.random() * 4) + tx * (Math.random() - 0.5) * 8, y + 0.3 + Math.random(), z + nz * (1 + Math.random() * 4) + tz * (Math.random() - 0.5) * 8,
-        nx * out * 0.35 + bx * 0.4, 0.2, nz * out * 0.35 + bz * 0.4,
-        1.6 + Math.random() * 2, 1.4 + Math.random() * 1.0, 1,
+        nx * out * 0.35 + bx * 0.4, 0, nz * out * 0.35 + bz * 0.4,
+        1.8 + Math.random() * 1.6, 1.4 + Math.random() * 1.0, 1,
       );
     }
     // high mist: big and faint, rises out of the break and is carried off by the wind
     for (let k = 0; k < 2; k++) {
       emitMist(
         x + nx * (1 + Math.random() * 3) + tx * (Math.random() - 0.5) * 6, y + 1 + Math.random() * 2, z + nz * (1 + Math.random() * 3) + tz * (Math.random() - 0.5) * 6,
-        nx * out * 0.25 + bx * 0.3, 1 + Math.random() * 2, nz * out * 0.25 + bz * 0.3,
-        2.5 + Math.random() * 3, 2.5 + Math.random() * 1.8,
+        nx * out * 0.25 + bx * 0.3, 2.5 + Math.random() * 2.5, nz * out * 0.25 + bz * 0.3,
+        4 + Math.random() * 4, 3 + Math.random() * 2,
       );
     }
   };
@@ -1001,7 +1003,7 @@ export function createStorm(
       if (mLife[i] <= 0) continue;
       const sd = mSeed[i] * 50;
       mVel[i * 3] += ((mLow[i] ? -6 : -11) - mVel[i * 3]) * dt * 0.9 + Math.sin(time * 1.3 + sd) * 2.5 * dt;
-      mVel[i * 3 + 1] += ((mLow[i] ? 0 : 0.8) - mVel[i * 3 + 1]) * dt * (mLow[i] ? 3 : 1.2);
+      mVel[i * 3 + 1] += ((mLow[i] ? 0 : 2.2) - mVel[i * 3 + 1]) * dt * (mLow[i] ? 3 : 0.8);
       mVel[i * 3 + 2] += (0 - mVel[i * 3 + 2]) * dt * 0.9 + Math.cos(time * 1.1 + sd) * 2.5 * dt;
       mPos[i * 3] += mVel[i * 3] * dt;
       mPos[i * 3 + 1] += mVel[i * 3 + 1] * dt;

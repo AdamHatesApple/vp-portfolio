@@ -34,8 +34,8 @@ export default function ArkJourneySection({ data }: { data: ArkJourneySectionDat
     const past = progress.current - (chapters.length - 1);
     const ramp = (a: number, b: number) => Math.min(Math.max((past - a) / (b - a), 0), 1);
     if (markRef.current) {
-      markRef.current.style.opacity = String(ramp(0.35, 0.85));
-      markRef.current.style.transform = `translateY(${(1 - ramp(0.35, 1.2)) * 40}px)`;
+      markRef.current.style.opacity = String(ramp(1.2, 1.7));
+      markRef.current.style.transform = `translateY(${(1 - ramp(1.2, 2.0)) * 40}px)`;
     }
     if (shadeRef.current) shadeRef.current.style.opacity = String(1 - ramp(0, 0.45));
   });

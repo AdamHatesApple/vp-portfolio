@@ -1,10 +1,10 @@
 "use client";
 
-import { motion, useMotionValueEvent, useScroll } from "motion/react";
+import { motion, useMotionValueEvent, useScroll, useTransform } from "motion/react";
 import { useRef } from "react";
 import type { ArkJourneySectionData } from "../../sanity/lib/site";
 import ArkJourney from "../three/journey/ArkJourney";
-import { STOP_IDS, type StopId } from "../three/journey/stops";
+import { OUTRO, STOP_IDS, type StopId } from "../three/journey/stops";
 import Button from "../site/Button";
 import SplitReveal from "../motion/SplitReveal";
 
@@ -19,20 +19,42 @@ export default function ArkJourneySection({ data }: { data: ArkJourneySectionDat
   const stops = chapters.map((c) => (STOP_IDS.includes(c.stop as StopId) ? (c.stop as StopId) : "sail"));
   const ref = useRef<HTMLElement>(null);
   const progress = useRef(0);
+  // ending on Ararat: the scroll runs on while the camera pulls back and the wordmark comes up
+  const finale = stops.length > 0 && stops[stops.length - 1] === "ararat";
+  const extra = finale ? OUTRO : 0;
+  const span = Math.max(chapters.length - 1, 0) + extra;
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
   useMotionValueEvent(scrollYProgress, "change", (v) => {
-    progress.current = v * Math.max(chapters.length - 1, 0);
+    progress.current = v * span;
   });
+  const at = (x: number) => (span > 0 ? Math.min(Math.max((chapters.length - 1 + x) / span, 0), 1) : 1);
+  const markOpacity = useTransform(scrollYProgress, [at(0.35), at(0.85)], [0, 1]);
+  const markY = useTransform(scrollYProgress, [at(0.35), at(1.2)], [40, 0]);
+  const shade = useTransform(scrollYProgress, [at(0), at(0.45)], [1, finale ? 0 : 1]);
+  const finaleTitle = data.finaleTitle || "BTTB MOVEMENT";
 
   if (!chapters.length) return null;
   const total = String(chapters.length).padStart(2, "0");
 
   return (
-    <section ref={ref} data-tone="ink" className="relative" style={{ height: `${chapters.length * 100}svh` }}>
+    <section ref={ref} data-tone="ink" className="relative" style={{ height: `${(chapters.length + extra) * 100}svh` }}>
       <div className="sticky top-0 h-[100svh] overflow-hidden bg-ink">
         <ArkJourney stops={stops} progress={progress} className="absolute inset-0" />
         {/* keeps the text column readable */}
-        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(11,11,13,0.82)_0%,rgba(11,11,13,0.45)_38%,transparent_62%)] max-md:bg-[linear-gradient(0deg,rgba(11,11,13,0.9)_0%,rgba(11,11,13,0.5)_45%,transparent_70%)]" />
+        <motion.div style={{ opacity: shade }} className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(11,11,13,0.82)_0%,rgba(11,11,13,0.45)_38%,transparent_62%)] max-md:bg-[linear-gradient(0deg,rgba(11,11,13,0.9)_0%,rgba(11,11,13,0.5)_45%,transparent_70%)]" />
+        {finale && (
+          <motion.div
+            style={{ opacity: markOpacity, y: markY }}
+            className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-6 text-center"
+          >
+            <p className="font-serif text-[13vw] leading-[0.9] tracking-[0.04em] text-paper drop-shadow-[0_4px_40px_rgba(0,0,0,0.35)] sm:text-[9vw] lg:text-[8vw]">
+              {finaleTitle}
+            </p>
+            {data.finaleText && (
+              <p className="mt-6 text-[11px] uppercase tracking-[0.5em] text-paper/85 drop-shadow-[0_2px_12px_rgba(0,0,0,0.5)] sm:text-xs">{data.finaleText}</p>
+            )}
+          </motion.div>
+        )}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-ink to-transparent" />
       </div>
 

@@ -3,7 +3,8 @@
 import { useEffect, useRef, type MutableRefObject } from "react";
 import layout from "./arkLayout.json";
 import { finishShader, moteFragment, moteVertex } from "./shaders";
-import { STOPS, type StopId } from "./stops";
+import { createArarat } from "./ararat";
+import { OUTRO, STOPS, type StopId } from "./stops";
 import { createStorm } from "./storm";
 
 const MODEL_URL = "/models/ark.glb";
@@ -99,6 +100,14 @@ export default function ArkJourney({
         hullRange: [hullOutline[0][0], hullOutline[hullOutline.length - 1][0]],
       });
       const waterHeight = storm.waterHeight;
+      // the mountains of Ararat rise under the ark at the end (Gen 8:4)
+      const ararat = order.includes("ararat") ? createArarat(THREE, scene, { small, bed: -layout.waterline + 0.8 }) : null;
+      // clear-sky fill for the last scene
+      const skyFill = new THREE.HemisphereLight("#bcd6f0", "#6a5644", 0);
+      scene.add(skyFill);
+      const dayFog = new THREE.Color("#a8bfd2");
+      const sunColor = new THREE.Color("#fff0d8");
+      const moonColor = new THREE.Color("#b9c6dc");
 
       // --- Ark ------------------------------------------------------------------
       const ark = new THREE.Group();
@@ -255,52 +264,71 @@ export default function ArkJourney({
         return l;
       });
 
-      // lamplight hanging in the dusty air: soft cones under each lamp, flickering
-      const coneU = { uTime: { value: 0 }, uOpacity: { value: 0 } };
-      const coneMat = new THREE.ShaderMaterial({
-        uniforms: coneU,
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        side: THREE.DoubleSide,
-        vertexShader: /* glsl */ `
-          attribute float aSeed;
-          varying vec2 vUv;
-          varying vec3 vN;
-          varying vec3 vView;
-          varying float vSeed;
-          void main() {
-            vUv = uv;
-            vSeed = aSeed;
-            vec4 mv = modelViewMatrix * vec4(position, 1.0);
-            vN = normalize(normalMatrix * normal);
-            vView = normalize(-mv.xyz);
-            gl_Position = projectionMatrix * mv;
-          }`,
-        fragmentShader: /* glsl */ `
-          uniform float uTime;
-          uniform float uOpacity;
-          varying vec2 vUv;
-          varying vec3 vN;
-          varying vec3 vView;
-          varying float vSeed;
-          void main() {
-            float edge = pow(abs(dot(vN, vView)), 3.0);
-            float fall = pow(vUv.y, 2.2) * smoothstep(0.0, 0.35, vUv.y);
-            float flick = 0.85 + 0.15 * sin(uTime * (7.0 + vSeed * 5.0) + vSeed * 40.0) * sin(uTime * 3.1 + vSeed * 9.0);
-            gl_FragColor = vec4(vec3(1.0, 0.62, 0.3) * edge * fall * flick * uOpacity * 0.08, 1.0);
-          }`,
+      // oil-lamp flames: a small flickering flame and a soft halo around each lamp
+      const lampList = layout.lamps as number[][];
+      const flamePos = new Float32Array(lampList.length * 2 * 3);
+      const flameKind = new Float32Array(lampList.length * 2);
+      const flameSeed = new Float32Array(lampList.length * 2);
+      lampList.forEach(([lx, ly, lz], i) => {
+        const seed = Math.random();
+        for (let k = 0; k < 2; k++) {
+          flamePos.set([lx + 0.4, lz - 0.02 + k * 0.02, -ly], (i * 2 + k) * 3);
+          flameKind[i * 2 + k] = k; // 0 flame, 1 halo
+          flameSeed[i * 2 + k] = seed;
+        }
       });
-      const coneGeo = new THREE.ConeGeometry(4.2, 5.6, 24, 1, true);
-      coneGeo.translate(0, -2.8 - 0.4, 0);
-      for (const [lx, ly, lz] of layout.lamps as number[][]) {
-        const g = coneGeo.clone();
-        g.setAttribute("aSeed", new THREE.Float32BufferAttribute(new Array(g.attributes.position.count).fill(Math.random()), 1));
-        const cone = new THREE.Mesh(g, coneMat);
-        cone.position.set(lx, lz, -ly);
-        cone.renderOrder = 3;
-        ark.add(cone);
-      }
+      const flameGeo = new THREE.BufferGeometry();
+      flameGeo.setAttribute("position", new THREE.BufferAttribute(flamePos, 3));
+      flameGeo.setAttribute("aKind", new THREE.BufferAttribute(flameKind, 1));
+      flameGeo.setAttribute("aSeed", new THREE.BufferAttribute(flameSeed, 1));
+      const flameU = { uTime: { value: 0 }, uOpacity: { value: 0 }, uScale: { value: 800 } };
+      const flames = new THREE.Points(
+        flameGeo,
+        new THREE.ShaderMaterial({
+          uniforms: flameU,
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          vertexShader: /* glsl */ `
+            attribute float aKind;
+            attribute float aSeed;
+            uniform float uTime;
+            uniform float uScale;
+            varying float vKind;
+            varying float vFlick;
+            void main() {
+              vKind = aKind;
+              float t = uTime * (9.0 + aSeed * 4.0) + aSeed * 50.0;
+              vFlick = 0.8 + 0.12 * sin(t) + 0.08 * sin(t * 2.7 + 1.3);
+              vec4 mv = modelViewMatrix * vec4(position, 1.0);
+              gl_Position = projectionMatrix * mv;
+              gl_PointSize = (aKind < 0.5 ? 0.42 : 3.2) * vFlick * uScale / -mv.z;
+            }`,
+          fragmentShader: /* glsl */ `
+            uniform float uOpacity;
+            varying float vKind;
+            varying float vFlick;
+            void main() {
+              vec2 c = gl_PointCoord - 0.5;
+              if (vKind < 0.5) {
+                // teardrop flame: narrow at the top, bright core
+                c.y = -c.y;
+                float w = mix(0.28, 0.06, clamp(c.y + 0.5, 0.0, 1.0));
+                float d = length(vec2(c.x / w, (c.y + 0.1) * 1.9));
+                float a = smoothstep(1.0, 0.2, d);
+                vec3 col = mix(vec3(1.0, 0.45, 0.12), vec3(1.0, 0.92, 0.7), smoothstep(0.7, 0.0, d));
+                gl_FragColor = vec4(col * 2.2 * vFlick, a * uOpacity);
+              } else {
+                float d = length(c);
+                float a = pow(smoothstep(0.5, 0.0, d), 2.5) * 0.28 * vFlick;
+                gl_FragColor = vec4(vec3(1.0, 0.55, 0.2), a * uOpacity);
+              }
+            }`,
+        }),
+      );
+      flames.frustumCulled = false;
+      flames.renderOrder = 3;
+      ark.add(flames);
 
       // dust hanging in the lamplight around the viewer
       const DUST = small ? 300 : 900;
@@ -331,26 +359,60 @@ export default function ArkJourney({
       dove.frustumCulled = false;
       scene.add(dove);
 
-      // dimension lines (Gen 6:15)
+      // dimension lines (Gen 6:15): drawn out while the numbers count up to the measure
       const dimMat = new THREE.LineBasicMaterial({ color: new THREE.Color(2.0, 1.55, 0.75), transparent: true, opacity: 0, depthTest: false });
-      const dims: number[] = [];
-      const seg = (a: number[], b: number[]) => dims.push(...a, ...b);
       const yTop = 44;
       const zNear = -layout.B / 2 - 6;
-      seg([-150, yTop, zNear], [150, yTop, zNear]);
-      seg([-150, yTop - 3, zNear], [-150, yTop + 3, zNear]);
-      seg([150, yTop - 3, zNear], [150, yTop + 3, zNear]);
-      seg([-162, 0, zNear], [-162, 30, zNear]);
-      seg([-165, 0, zNear], [-159, 0, zNear]);
-      seg([-165, 30, zNear], [-159, 30, zNear]);
-      seg([-60, 38, -25], [-60, 38, 25]);
-      seg([-60, 35, -25], [-60, 41, -25]);
-      seg([-60, 35, 25], [-60, 41, 25]);
+      type Dim = { a: number[]; b: number[]; cubits: number; label: HTMLDivElement; along: string };
+      const dimList: Dim[] = [
+        { a: [-150, yTop, zNear], b: [150, yTop, zNear], cubits: 300, along: "length", label: document.createElement("div") },
+        { a: [-162, 0, zNear], b: [-162, 30, zNear], cubits: 30, along: "height", label: document.createElement("div") },
+        { a: [-60, 38, -25], b: [-60, 38, 25], cubits: 50, along: "breadth", label: document.createElement("div") },
+      ];
       const dimGeo = new THREE.BufferGeometry();
-      dimGeo.setAttribute("position", new THREE.Float32BufferAttribute(dims, 3));
+      dimGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(dimList.length * 3 * 2 * 3), 3));
       const dimLines = new THREE.LineSegments(dimGeo, dimMat);
       dimLines.renderOrder = 5;
+      dimLines.frustumCulled = false;
       ark.add(dimLines);
+      for (const d of dimList) {
+        d.label.style.cssText =
+          "position:absolute;left:0;top:0;pointer-events:none;white-space:nowrap;opacity:0;font:500 11px/1.35 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.18em;text-transform:uppercase;color:#d2ab62;text-shadow:0 1px 8px rgba(0,0,0,.8);transform:translate(-50%,-50%);will-change:transform";
+        host.appendChild(d.label);
+      }
+      let measureT = 0;
+      const tick = (p: number[], q: number[], arr: Float32Array, o: number) => {
+        arr.set(p, o);
+        arr.set(q, o + 3);
+      };
+      const updateDims = (w: number, dt: number) => {
+        measureT = w > 0.55 ? measureT + dt : Math.max(0, measureT - dt * 3);
+        const arr = dimGeo.attributes.position.array as Float32Array;
+        const easeOut = (x: number) => 1 - Math.pow(1 - x, 3);
+        dimList.forEach((d, i) => {
+          // one after another: length, then height, then breadth
+          const c = easeOut(THREE.MathUtils.clamp((measureT - i * 0.5) / 1.8, 0, 1));
+          const end = d.a.map((v, j) => v + (d.b[j] - v) * c);
+          const dir = d.along === "height" ? [3, 0, 0] : [0, 3, 0];
+          const base = i * 18;
+          tick(d.a, end, arr, base);
+          tick(d.a.map((v, j) => v - dir[j]), d.a.map((v, j) => v + dir[j]), arr, base + 6);
+          tick(end.map((v, j) => v - dir[j] * c), end.map((v, j) => v + dir[j] * c), arr, base + 12);
+          const cub = Math.round(d.cubits * c);
+          const m = ((d.cubits * c * 0.45) || 0).toFixed(1);
+          d.label.innerHTML = `${cub} cubits<br><span style="opacity:.65">≈ ${m} m</span>`;
+          tmpA.set((d.a[0] + end[0]) / 2, (d.a[1] + end[1]) / 2, (d.a[2] + end[2]) / 2);
+          if (d.along === "length") tmpA.y += 5;
+          if (d.along === "height") tmpA.x -= 9;
+          if (d.along === "breadth") tmpA.y += 5;
+          tmpA.applyMatrix4(ark.matrixWorld).project(camera);
+          const r = host.getBoundingClientRect();
+          const visible = tmpA.z < 1 && w > 0.01;
+          d.label.style.opacity = visible ? String(Math.min(w * 1.5, 1) * Math.min(c * 4, 1)) : "0";
+          d.label.style.transform = `translate(${((tmpA.x + 1) / 2) * r.width}px, ${((1 - tmpA.y) / 2) * r.height}px) translate(-50%,-50%)`;
+        });
+        dimGeo.attributes.position.needsUpdate = true;
+      };
 
       // --- Post-processing ----------------------------------------------------
       const composer = new EffectComposer(renderer);
@@ -400,6 +462,7 @@ export default function ArkJourney({
       let time = 0;
       let shown = 0;
       const last = order.length - 1;
+      const maxP = last + (order[last] === "ararat" ? OUTRO : 0);
       const rest = new THREE.Matrix4();
       const live = new THREE.Matrix4();
       const q = new THREE.Quaternion();
@@ -419,8 +482,10 @@ export default function ArkJourney({
         const dt = Math.min(realDt, 1 / 30);
         if (!reduced) time += dt;
 
-        const p = THREE.MathUtils.clamp(progress.current, 0, last);
+        const p = THREE.MathUtils.clamp(progress.current, 0, maxP);
         shown += (p - shown) * (1 - Math.exp(-realDt * 5));
+        // past the last stop: the closing pull-back
+        const outro = smooth(THREE.MathUtils.clamp(shown - last, 0, 1));
         const i0 = Math.min(Math.floor(shown), Math.max(last - 1, 0));
         const i1 = Math.min(i0 + 1, last);
         const t = last === 0 ? 0 : smooth(THREE.MathUtils.clamp(shown - i0, 0, 1));
@@ -433,6 +498,9 @@ export default function ArkJourney({
         const cut = k((s) => s.cut);
         const stormLevel = k((s) => s.sea);
         storm.uniforms.uStorm.value = stormLevel;
+        const day = k((s) => s.day ?? 0);
+        const land = k((s) => s.land ?? 0);
+        const seaDrop = ararat ? ararat.update(land) : 0;
 
         // ark motion: heave, roll and pitch from the water under it
         const t0 = time;
@@ -441,7 +509,7 @@ export default function ArkJourney({
         const hs = (waterHeight(-120, 0, t0) + waterHeight(-90, 0, t0)) / 2;
         const hp = waterHeight(0, 22, t0);
         const hq = waterHeight(0, -22, t0);
-        const calm = 1 - inside * 0.7;
+        const calm = (1 - inside * 0.7) * (1 - land);
         const pitch = Math.atan2(hb - hs, 210) * calm;
         const roll = Math.atan2(hp - hq, 44) * calm * 1.2;
         rest.makeTranslation(0, -layout.waterline, 0);
@@ -459,15 +527,24 @@ export default function ArkJourney({
         v(A.look, tmpA).lerp(v(Bs.look, tmpB), t);
         camLook.copy(tmpA).applyMatrix4(rest).lerp(tmpA.clone().applyMatrix4(live), inside);
         // on a phone the frame is narrow: lean toward the bow so the fin stays in view
-        if (!wide) camLook.x += 55 * (1 - inside);
+        if (!wide) camLook.x += 55 * (1 - inside) * (1 - land);
+        // the closing shot: pull far back and up while the title comes in
+        if (outro > 0) {
+          camPos.sub(camLook).multiplyScalar(1 + outro * 2.6).add(camLook);
+          camPos.y += outro * 520;
+          camLook.y += outro * 160;
+        }
         look.lerp(ndc, 1 - Math.exp(-realDt * 2.5));
-        const sway = inside > 0.9 ? 1.2 : 8;
+        const sway = inside > 0.9 ? 0.8 : 10;
         camPos.x += look.x * sway;
         camPos.y += look.y * sway * 0.5;
         // outside, the camera rides a boat on the same sea
         camPos.y += waterHeight(camPos.x, camPos.z, time) * 0.4 * (1 - inside);
         camera.position.copy(camPos);
         camera.lookAt(camLook);
+        // the pointer turns the head: look around, a little, toward where the mouse is
+        camera.rotateY(-look.x * mix(0.09, 0.16, inside));
+        camera.rotateX(look.y * mix(0.05, 0.1, inside));
         // handheld, storm-tossed camera outside; a slow sway inside
         const shake = stormLevel * (1 - inside) * 0.011 + inside * 0.0015;
         const sn = (f: number, o: number) => Math.sin(time * f + o) * 0.6 + Math.sin(time * f * 2.3 + o * 1.7) * 0.3 + Math.sin(time * f * 5.1 + o * 0.3) * 0.1;
@@ -493,14 +570,19 @@ export default function ArkJourney({
         const interior = k((s) => s.lamp);
         lantern.position.copy(camPos).add(new THREE.Vector3(0, -1.6, 0));
         lantern.intensity = (baked ? 6 : 55) * interior;
-        scene.environmentIntensity = mix(mix(0.12, 0.5, 1 - stormLevel), 0.02, interior);
-        moon.intensity = mix(mix(1.5, 2.4, 1 - stormLevel), 0.4, interior);
+        scene.environmentIntensity = mix(mix(mix(0.12, 0.5, 1 - stormLevel), 0.02, interior), 0.4, day);
+        moon.intensity = mix(mix(mix(1.5, 2.4, 1 - stormLevel), 0.4, interior), 2.6, day);
+        moon.color.copy(moonColor).lerp(sunColor, day);
+        if (day > 0) moon.position.set(500, 420, 650).lerp(tmpB.copy(storm.uniforms.uSunDir.value).multiplyScalar(900), day);
+        rim.intensity = 0.35 * (1 - day);
+        skyFill.intensity = day * 0.8;
         moteU.uOpacity.value = interior * (0.45 + weight("creatures") * 1.1);
         peopleU.uOpacity.value = interior * weight("eight") * 1.0;
         deckLights.forEach((l) => (l.intensity = (baked ? 0 : 150) * cut));
         dimMat.opacity = weight("measure");
+        updateDims(weight("measure"), realDt);
         bandMat.opacity = 0.25 + interior * 0.35;
-        (scene.fog as import("three").FogExp2).density = mix(mix(0.0005, 0.0017, stormLevel), 0.004, interior);
+        (scene.fog as import("three").FogExp2).density = mix(mix(mix(0.0005, 0.0017, stormLevel), 0.004, interior), 0.0001, day);
 
         // the dove flies out from the open window and circles back
         const dw = weight("window");
@@ -512,23 +594,26 @@ export default function ArkJourney({
           dove.geometry.attributes.position.needsUpdate = true;
         }
 
-        const trans = Math.sin(Math.PI * THREE.MathUtils.clamp(shown - i0, 0, 1)) * (last ? 1 : 0);
+        const trans = Math.sin(Math.PI * THREE.MathUtils.clamp(shown - i0, 0, 1)) * (last ? 1 : 0) * (shown > last ? 0 : 1);
         // in the cutaway the sea drops away so all three levels can be seen (a diagram, not physics)
-        storm.update({ time, dt, storm: stormLevel, outside: 1 - interior, drop: cut * 30, camera, arkMatrix: ark.matrixWorld });
+        storm.update({ time, dt, storm: stormLevel, outside: 1 - interior, drop: cut * 30 + seaDrop, camera, arkMatrix: ark.matrixWorld, day, rainbow: THREE.MathUtils.smoothstep(land, 0.8, 1) * day });
         moteU.uTime.value = time;
         peopleU.uTime.value = time;
         doveU.uTime.value = time;
         dustU.uTime.value = time;
         dustU.uOpacity.value = interior * 0.7;
-        coneU.uOpacity.value = interior;
+        flameU.uOpacity.value = Math.max(interior, 0.0);
+        flameU.uScale.value = (host.clientHeight / (2 * Math.tan((camera.fov * Math.PI) / 360))) * pixelRatio;
         for (const m of outerLm) m.lightMapIntensity = lmBase * mix(0.12, 1, interior);
-        renderer.toneMappingExposure = mix(1.05, 1.25, interior);
-        coneU.uTime.value = time;
-        (scene.fog as import("three").FogExp2).color.copy(fogColor).lerp(warmFog, interior);
+        renderer.toneMappingExposure = mix(mix(1.05, 1.25, interior), 0.9, day);
+        flameU.uTime.value = time;
+        (scene.fog as import("three").FogExp2).color.copy(fogColor).lerp(warmFog, interior).lerp(dayFog, day);
         dust.position.copy(camera.position);
         finish.uniforms.uTime.value = time;
         finish.uniforms.uTrans.value = trans * 0.35;
-        bloom.strength = 0.45 + interior * 0.25;
+        bloom.strength = mix(0.45 + interior * 0.25, 0.12, day);
+        bloom.threshold = mix(0.72, 0.97, day);
+        finish.uniforms.uVignette.value = mix(0.6, 0.28, day);
         composer.render();
       };
 
@@ -543,7 +628,9 @@ export default function ArkJourney({
         ro.disconnect();
         window.removeEventListener("pointermove", onMove);
         window.removeEventListener("click", onClick);
+        dimList.forEach((d) => d.label.remove());
         storm.dispose();
+        ararat?.dispose();
         scene.traverse((o) => {
           const mesh = o as import("three").Mesh;
           if (mesh.geometry) mesh.geometry.dispose();

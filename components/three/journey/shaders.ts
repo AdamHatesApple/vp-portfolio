@@ -34,6 +34,7 @@ export const finishShader = {
     tDiffuse: { value: null },
     uTime: { value: 0 },
     uTrans: { value: 0 },
+    uVignette: { value: 0.6 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -43,6 +44,7 @@ export const finishShader = {
     uniform sampler2D tDiffuse;
     uniform float uTime;
     uniform float uTrans;
+    uniform float uVignette;
     varying vec2 vUv;
     float rand(vec2 co) { return fract(sin(dot(co, vec2(12.9898, 78.233))) * 43758.5453); }
     void main() {
@@ -57,7 +59,7 @@ export const finishShader = {
       float lum = dot(col, vec3(0.299, 0.587, 0.114));
       col = mix(col, col * vec3(0.9, 0.97, 1.06), smoothstep(0.4, 0.0, lum) * 0.5);
       col = mix(col, col * vec3(1.06, 1.0, 0.9), smoothstep(0.4, 1.0, lum) * 0.5);
-      col *= mix(1.0, smoothstep(0.9, 0.12, edge * 2.0), 0.6);
+      col *= mix(1.0, smoothstep(0.9, 0.12, edge * 2.0), uVignette);
       col += (rand(vUv * vec2(1920.0, 1080.0) + fract(uTime * 13.7)) - 0.5) * 0.035;
       gl_FragColor = vec4(max(col, 0.0), 1.0);
     }

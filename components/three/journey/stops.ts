@@ -5,10 +5,12 @@
  *
  * `inside` (0–1) is how much the camera rides with the ark rather than the sea.
  * `cut` (0–1) opens the cutaway: the near side and the roof are sliced away.
+ * When the last chapter is `ararat`, the scroll runs on for OUTRO more screens:
+ * the camera pulls far back and the closing wordmark comes up.
  */
-export type StopId = "sail" | "measure" | "door" | "decks" | "rooms" | "creatures" | "eight" | "window";
+export type StopId = "sail" | "measure" | "door" | "decks" | "rooms" | "creatures" | "eight" | "window" | "ararat";
 
-export const STOP_IDS: StopId[] = ["sail", "measure", "door", "decks", "rooms", "creatures", "eight", "window"];
+export const STOP_IDS: StopId[] = ["sail", "measure", "door", "decks", "rooms", "creatures", "eight", "window", "ararat"];
 
 export type Stop = {
   pos: [number, number, number];
@@ -20,6 +22,8 @@ export type Stop = {
   hatch: number; // 0 shut, 1 open (Gen 8:6)
   sea: number; // how stormy the sea is
   lamp: number; // interior light (0 outside, 1 inside)
+  day?: number; // 0 storm light – 1 clear day with the sun out
+  land?: number; // 0 afloat – 1 aground on the mountain, the waters gone down (Gen 8:4–5)
 };
 
 export const STOPS: Record<StopId, Stop> = {
@@ -31,4 +35,9 @@ export const STOPS: Record<StopId, Stop> = {
   creatures: { pos: [-40, 15.5, 0], look: [30, 12.5, -8], fov: 58, inside: 1, cut: 0, door: 1, hatch: 0, sea: 0.6, lamp: 1 },
   eight: { pos: [40, 24.2, 2], look: [95, 22.5, -6], fov: 56, inside: 1, cut: 0, door: 1, hatch: 0, sea: 0.6, lamp: 1 },
   window: { pos: [-90, 110, -240], look: [0, 36, 0], fov: 40, inside: 0.5, cut: 0, door: 1, hatch: 1, sea: 0.1, lamp: 0 },
+  // resting on the mountains of Ararat, clear sky and the bow in the cloud (Gen 8:4, 9:13)
+  ararat: { pos: [-330, 34, -500], look: [0, 92, 0], fov: 55, inside: 0, cut: 0, door: 0, hatch: 1, sea: 0, lamp: 0, day: 1, land: 1 },
 };
+
+/** The camera pulls back from the last stop while the closing title comes up. */
+export const OUTRO = 1.5;

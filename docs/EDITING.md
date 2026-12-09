@@ -21,8 +21,9 @@
   - *None*: 움직이는 배경 없이 이미지만, 또는 단색.
 - **Noah's Ark journey (3D, scroll)**: 화면 전체에 3D 방주가 고정되고, 챕터마다 한 화면씩 스크롤됩니다. 챕터의 **Camera stop** 에서 카메라가 갈 곳을 고릅니다: 바다 위 항해, 치수, 옆문, 3층 단면, 칸(우리), 생물과 양식, 여덟 사람, 창과 비둘기. 각 챕터의 제목, 본문, 구절, **Note (본문에 없는 부분)** 와 버튼을 고칠 수 있습니다. 첫 챕터 제목이 페이지의 큰 제목(h1)이 됩니다.
   - 방주 모델은 `blender/build_ark.py` 로 Blender에서 만들어 `public/models/ark.glb` 로 내보냅니다(1단위 = 1규빗). 모델을 고치면 `python blender/build_ark.py` 를 다시 실행하세요.
-  - 선체 모양(배 모양 선체, 뱃머리 지느러미, 선미 스케그, 지붕 채광창)은 켄터키 Ark Encounter(Answers in Genesis)의 재구성을 따랐습니다. 성경 본문에는 치수만 있습니다. 조명까지 다시 굽으려면 `--bake` 를 붙이세요(약 8분). 내보낸 뒤 `blender/quantize_glb.py` 가 파일을 자동으로 압축합니다.
-  - 바다와 폭풍(파도, 거품, 비, 물보라, 번개)은 `components/three/journey/storm.ts` 에서 실시간으로 계산됩니다. 챕터마다 폭풍 세기는 `stops.ts` 의 `sea` 값(0 잔잔함 – 1 폭풍)입니다. 화면을 클릭하면 번개가 칩니다.
+  - 선체 모양(배 모양 선체, 선미 스케그, 지붕 채광창)은 켄터키 Ark Encounter(Answers in Genesis)의 재구성을 따랐습니다. Ark Encounter 의 뱃머리 지느러미는 요청에 따라 뺐습니다. 성경 본문에는 치수만 있습니다. 실내 조명은 선반 위 토기 기름등(본문에 없음)이고, 조명까지 다시 굽으려면 `--bake` 를 붙이세요(약 25분). 내보낸 뒤 `blender/quantize_glb.py` 가 파일을 자동으로 압축합니다.
+  - 바다와 폭풍(파도, 거품, 비, 물보라, 번개)은 `components/three/journey/storm.ts` 에서 실시간으로 계산됩니다. 챕터마다 폭풍 세기는 `stops.ts` 의 `sea` 값(0 잔잔함 – 1 폭풍)입니다. 화면을 클릭하면 번개가 칩니다. 마우스를 움직이면 시선이 그쪽으로 조금 돌아갑니다.
+  - 마지막 챕터의 카메라 위치를 **Resting on Ararat** 로 두면, 산(`components/three/journey/ararat.ts`)이 방주 밑에서 솟아오르고 물이 빠진 뒤 맑은 하늘, 햇살, 무지개가 나옵니다. 그다음 스크롤을 더 내리면 카메라가 멀어지며 **Closing title**(비워 두면 BTTB MOVEMENT)과 **Closing line** 이 크게 뜨고, 아래로 사이트가 이어집니다. 본문은 산 하나가 아니라 "아라랏 산들"(우라르투 지역)이라고만 하므로, 눈 덮인 화산 모양은 후대 전승을 따른 표현입니다.
 - **Text**: 제목과 본문. 첫 글자가 붉은 장식 대문자로 나옵니다.
 - **Verse / quotation**: 스크롤하면 한 단어씩 밝아지는 큰 인용문
 - **Latest works / Latest journal entries**: 최신 항목을 자동으로 보여줍니다. 개수만 정하면 됩니다.

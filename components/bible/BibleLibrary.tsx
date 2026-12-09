@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import corpus from "../../data/bible/corpus.json";
 import { BOOK_GROUPS, OT_GROUPS, booksOf } from "../../lib/bible/books";
 import SplitReveal from "../motion/SplitReveal";
-import BibleToday from "./BibleToday";
+import SeaHero from "./SeaHero";
 
 const STATS = [
   { en: "Words", ko: "단어", n: corpus.ot.words + corpus.nt.words },
@@ -45,7 +45,7 @@ export default function BibleLibrary() {
 
   return (
     <main>
-      <BibleToday />
+      <SeaHero />
 
       <section id="books" data-tone="paper" className="scroll-mt-0 px-6 pt-28 sm:px-10 sm:pt-36" aria-label="Read">
         <div className="mx-auto grid max-w-7xl gap-12 lg:grid-cols-[1.2fr_1fr] lg:items-end">

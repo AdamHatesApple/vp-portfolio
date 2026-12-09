@@ -43,3 +43,6 @@ next-env.d.ts
 .env*.local
 .env.local
 public/lab-test/
+
+# python
+__pycache__/

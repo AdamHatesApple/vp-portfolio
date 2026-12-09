@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { BOOKS } from "../../lib/bible/books";
 import type { ChapterData, Token } from "../../lib/bible/load";
+import SplitReveal from "../motion/SplitReveal";
 
 type Props = ChapterData & {
-  book: { slug: string; en: string; ko: string; greek: string; chapters: number };
+  book: { slug: string; en: string; ko: string; greek: string; chapters: number; index: number };
   chapter: number;
   numeral: string;
   prev: { href: string; label: string } | null;
@@ -54,13 +56,31 @@ export default function Reader(props: Props) {
 
   const word: Token | null = pick ? verses.find((v) => v.v === pick.v)?.words[pick.i] ?? null : null;
   const focus = word?.s[0];
-  const count = useMemo(() => (focus ? verses.reduce((n, v) => n + v.words.filter((w) => w.s.includes(focus)).length, 0) : 0), [focus, verses]);
+  // every place the chosen word's lemma appears in this chapter, in reading order
+  const occ = useMemo(() => {
+    if (!focus) return [] as Pick[];
+    const out: Pick[] = [];
+    for (const v of verses) v.words.forEach((w, i) => w.s.includes(focus) && out.push({ v: v.v, i }));
+    return out;
+  }, [focus, verses]);
+  const count = occ.length;
+  const at = pick ? occ.findIndex((o) => o.v === pick.v && o.i === pick.i) : -1;
+  const step = useCallback(
+    (dir: 1 | -1) => {
+      if (!occ.length) return;
+      const o = occ[(at + dir + occ.length) % occ.length];
+      setPick(o);
+      document.getElementById(`w-${o.v}-${o.i}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    },
+    [occ, at],
+  );
   const select = useCallback((v: number, i: number) => setPick((p) => (p && p.v === v && p.i === i ? null : { v, i })), []);
   const showEn = lang !== "ko";
   const showKo = lang !== "en";
 
   return (
-    <main data-tone="paper" className="min-h-screen px-5 pb-32 pt-32 sm:px-10 sm:pt-40">
+    <main data-tone="paper" className="relative min-h-screen px-5 pb-32 pt-32 sm:px-10 sm:pt-40">
+      <div aria-hidden className="vellum pointer-events-none fixed inset-0 -z-10" />
       <div className="mx-auto max-w-7xl">
         <nav className="flex flex-wrap items-center gap-3 text-[11px] uppercase tracking-[0.28em] text-muted" aria-label="Breadcrumb">
           <Link href="/bible" className="transition hover:text-[var(--fg)]">
@@ -73,11 +93,28 @@ export default function Reader(props: Props) {
         <header className="mt-10 grid gap-8 border-b border-line pb-10 md:grid-cols-[1fr_auto] md:items-end">
           <div>
             <h1 lang="grc" style={greekFont} className="text-[13vw] leading-[1] tracking-[-0.01em] sm:text-[8vw] lg:text-[6.5rem]">
-              {book.greek} <span className="text-rubric">{props.numeral}</span>
+              <SplitReveal key={`${book.slug}-${chapter}`} as="span" onView={false} text={book.greek} />{" "}
+              <motion.span key={`n-${chapter}`} initial={{ opacity: 0, filter: "blur(8px)" }} animate={{ opacity: 1, filter: "blur(0px)" }} transition={{ delay: 0.35, duration: 0.9 }} className="gold-leaf inline-block">
+                {props.numeral}
+              </motion.span>
             </h1>
             <p className="mt-4 font-serif text-xl text-muted sm:text-2xl">
               {book.en} {chapter} · {book.ko} {chapter}장
             </p>
+            {book.chapters > 1 && (
+              <nav aria-label="Chapters" className="mt-6 flex max-w-2xl flex-wrap gap-x-1 gap-y-1 font-mono text-[11px]">
+                {Array.from({ length: book.chapters }, (_, k) => k + 1).map((n) => (
+                  <Link
+                    key={n}
+                    href={`/bible/${book.slug}/${n}`}
+                    aria-current={n === chapter ? "page" : undefined}
+                    className={`relative grid h-7 min-w-7 place-items-center px-1 transition-colors ${n === chapter ? "text-rubric after:absolute after:inset-x-1 after:bottom-0 after:h-px after:bg-rubric" : "text-muted hover:text-[var(--fg)]"}`}
+                  >
+                    {n}
+                  </Link>
+                ))}
+              </nav>
+            )}
           </div>
           <div className="flex items-center gap-2">
             {props.prev ? (
@@ -129,7 +166,7 @@ export default function Reader(props: Props) {
         </div>
 
         <div className="mt-12 grid gap-12 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
-          <article lang="grc" aria-label={`${book.en} ${chapter}, Greek text`}>
+          <motion.article key={`${book.slug}-${chapter}-${mode}`} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }} lang="grc" aria-label={`${book.en} ${chapter}, Greek text`}>
             {mode === "read" ? (
               <ReadingText verses={verses} pick={pick} focus={focus} onPick={select} />
             ) : (
@@ -156,13 +193,13 @@ export default function Reader(props: Props) {
                 <p className="mt-6 text-xs leading-6 text-muted">{notes.note}</p>
               </section>
             )}
-          </article>
+          </motion.article>
 
           {/* word study: a column on wide screens, a sheet on phones */}
           <aside className="hidden lg:block">
             <div className="sticky top-36">
               {word ? (
-                <WordCard word={word} lex={lex} codes={codes} count={count} showEn={showEn} showKo={showKo} onClose={() => setPick(null)} />
+                <WordCard word={word} lex={lex} codes={codes} count={count} at={at} onStep={step} bookIndex={book.index} showEn={showEn} showKo={showKo} onClose={() => setPick(null)} />
               ) : (
                 <div className="border-l border-line pl-6 text-sm leading-7 text-muted">
                   <p className="label">Word study</p>
@@ -188,7 +225,7 @@ export default function Reader(props: Props) {
               role="dialog"
               aria-label="Word study"
             >
-              <WordCard word={word} lex={lex} codes={codes} count={count} showEn={showEn} showKo={showKo} onClose={() => setPick(null)} />
+              <WordCard word={word} lex={lex} codes={codes} count={count} at={at} onStep={step} bookIndex={book.index} showEn={showEn} showKo={showKo} onClose={() => setPick(null)} />
             </motion.div>
           )}
         </AnimatePresence>
@@ -230,8 +267,8 @@ function Seg<T extends string>({ value, onChange, options, label }: { value: T; 
 type TextProps = { verses: ChapterData["verses"]; pick: Pick | null; focus?: number; onPick: (v: number, i: number) => void };
 
 function wordClass(active: boolean, same: boolean) {
-  if (active) return "bg-rubric text-paper";
-  if (same) return "underline decoration-gold decoration-2 underline-offset-[6px]";
+  if (active) return "bg-rubric text-paper shadow-[0_6px_24px_-6px_rgba(179,54,31,0.6)]";
+  if (same) return "lemma-glow";
   return "hover:bg-[color-mix(in_oklab,var(--color-gold)_22%,transparent)]";
 }
 
@@ -245,17 +282,21 @@ function ReadingText({ verses, pick, focus, onPick }: TextProps) {
   return (
     <div style={greekFont} className="max-w-[46rem] space-y-6 text-[1.45rem] leading-[2.1] sm:text-[1.6rem]">
       {paras.map((p, k) => (
-        <p key={k} className={k === 0 ? "first-letter:float-left first-letter:mr-2 first-letter:font-serif first-letter:text-[4.4em] first-letter:leading-[0.8] first-letter:text-rubric" : ""}>
+        <p key={k}>
           {p.map((v) => (
             <span key={v.v} id={`v${v.v}`}>
-              <sup className="mr-1 font-sans text-[0.5em] font-medium text-rubric">{v.v}</sup>
+              {k === 0 && v === p[0] ? null : <sup className="mr-1 font-sans text-[0.5em] font-medium text-rubric">{v.v}</sup>}
               {v.words.map((w, i) => {
                 const active = pick?.v === v.v && pick.i === i;
                 const same = !active && focus !== undefined && w.s.includes(focus);
+                // the chapter opens with an illuminated initial, as in a manuscript
+                const first = k === 0 && v === p[0] && i === 0;
+                const chars = Array.from(w.t.normalize("NFC"));
                 return (
                   <span key={i}>
-                    <button type="button" onClick={() => onPick(v.v, i)} className={`rounded-[3px] px-[1px] transition-colors ${wordClass(active, same)}`}>
-                      {w.t}
+                    {first && <Initial letter={chars[0]} />}
+                    <button id={`w-${v.v}-${i}`} type="button" aria-label={first ? w.t : undefined} onClick={() => onPick(v.v, i)} className={`rounded-[3px] px-[2px] py-[0.08em] leading-[1.3] transition-colors duration-300 ${wordClass(active, same)}`}>
+                      {first ? chars.slice(1).join("") : w.t}
                     </button>{" "}
                   </span>
                 );
@@ -283,6 +324,7 @@ function Interlinear({ verses, lex, pick, focus, onPick, showEn, showKo }: TextP
               return (
                 <button
                   key={i}
+                  id={`w-${v.v}-${i}`}
                   type="button"
                   onClick={() => onPick(v.v, i)}
                   className={`flex min-w-[4.5rem] flex-col items-center rounded-md px-2 py-1.5 text-center transition-colors ${active ? "bg-rubric text-paper" : same ? "bg-[color-mix(in_oklab,var(--color-gold)_20%,transparent)]" : "hover:bg-[color-mix(in_oklab,var(--color-gold)_14%,transparent)]"}`}
@@ -312,6 +354,9 @@ function WordCard({
   lex,
   codes,
   count,
+  at,
+  onStep,
+  bookIndex,
   showEn,
   showKo,
   onClose,
@@ -320,6 +365,9 @@ function WordCard({
   lex: ChapterData["lex"];
   codes: ChapterData["codes"];
   count: number;
+  at: number;
+  onStep: (dir: 1 | -1) => void;
+  bookIndex: number;
   showEn: boolean;
   showKo: boolean;
   onClose: () => void;
@@ -404,11 +452,99 @@ function WordCard({
               </p>
             )}
             {e.deriv && <p className="mt-1 text-xs text-muted">{e.deriv}</p>}
+            {e.dist.length > 0 && <Distribution key={n} dist={e.dist} current={bookIndex} />}
           </div>
         );
       })}
-      <p className="mt-5 border-t border-line pt-4 text-xs text-muted">
-        {count} {count === 1 ? "time" : "times"} in this chapter · 이 장에서 {count}번
+      <div className="mt-5 flex items-center justify-between gap-3 border-t border-line pt-4 text-xs text-muted">
+        <p>
+          {count > 1 && at >= 0 ? `${at + 1} / ` : ""}
+          {count} {count === 1 ? "time" : "times"} in this chapter · 이 장에서 {count}번
+        </p>
+        {count > 1 && (
+          <div className="flex gap-1">
+            <button type="button" onClick={() => onStep(-1)} aria-label="Previous occurrence" className="grid h-8 w-8 place-items-center rounded-full border border-line transition hover:border-rubric hover:text-rubric">
+              ↑
+            </button>
+            <button type="button" onClick={() => onStep(1)} aria-label="Next occurrence" className="grid h-8 w-8 place-items-center rounded-full border border-line transition hover:border-rubric hover:text-rubric">
+              ↓
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Gold-leaf initial on a rubric panel, the size of two lines of text. */
+function Initial({ letter }: { letter: string }) {
+  return (
+    <span aria-hidden className="initial float-left mr-4 mt-[0.35em] select-none">
+      <svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full" fill="none">
+        <rect x="1.5" y="1.5" width="97" height="97" stroke="url(#leaf)" strokeWidth="1.5" />
+        <rect x="6" y="6" width="88" height="88" stroke="url(#leaf)" strokeWidth="0.6" />
+        {[
+          [6, 6, 0],
+          [94, 6, 90],
+          [94, 94, 180],
+          [6, 94, 270],
+        ].map(([x, y, r]) => (
+          <g key={r} transform={`translate(${x} ${y}) rotate(${r})`}>
+            <path d="M0 0 C 6 1, 9 4, 10 10 C 4 9, 1 6, 0 0 Z" fill="url(#leaf)" opacity="0.9" />
+          </g>
+        ))}
+        <defs>
+          <linearGradient id="leaf" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#f3dc9a" />
+            <stop offset="0.45" stopColor="#b8893c" />
+            <stop offset="0.7" stopColor="#f6e6b0" />
+            <stop offset="1" stopColor="#9a7230" />
+          </linearGradient>
+        </defs>
+      </svg>
+      <span lang="grc" style={greekFont} className="gold-leaf relative grid h-full w-full place-items-center pb-[0.06em]">
+        {letter}
+      </span>
+    </span>
+  );
+}
+
+/** How often a lemma occurs in each of the 27 books, with this book marked. */
+function Distribution({ dist, current }: { dist: number[]; current: number }) {
+  const max = Math.max(...dist, 1);
+  const total = dist.reduce((a, b) => a + b, 0);
+  const groups = BOOKS.map((b, i) => (i > 0 && BOOKS[i - 1].group !== b.group ? i : -1)).filter((i) => i > 0);
+  return (
+    <div className="mt-5">
+      <div className="flex items-baseline justify-between">
+        <p className="text-[10px] uppercase tracking-[0.24em] text-muted">New Testament · 신약 분포</p>
+        <p className="font-mono text-[11px] text-muted">{total.toLocaleString("en")}×</p>
+      </div>
+      <div className="relative mt-3 flex h-20 items-end gap-[2px]">
+        {dist.map((c, i) => (
+          <motion.div
+            key={i}
+            title={`${BOOKS[i].en} · ${BOOKS[i].ko}: ${c}`}
+            initial={{ scaleY: 0 }}
+            animate={{ scaleY: 1 }}
+            transition={{ delay: i * 0.018, duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+            className={`flex-1 origin-bottom rounded-t-[1px] ${groups.includes(i) ? "ml-[3px]" : ""}`}
+            style={{
+              height: c ? `${Math.max(5, (c / max) * 100)}%` : "1px",
+              background: i === current ? "var(--color-rubric)" : "color-mix(in oklab, var(--fg) 24%, transparent)",
+            }}
+          />
+        ))}
+      </div>
+      <div className="mt-1.5 flex justify-between font-mono text-[9px] uppercase tracking-wider text-muted">
+        <span>Matt</span>
+        <span>Acts</span>
+        <span>Paul</span>
+        <span>Heb–Jude</span>
+        <span>Rev</span>
+      </div>
+      <p className="mt-2 text-xs text-muted">
+        {BOOKS[current].en}: {dist[current]} · 신약 전체 {total.toLocaleString("en")}번
       </p>
     </div>
   );

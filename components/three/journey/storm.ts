@@ -441,8 +441,8 @@ const sprayFragment = /* glsl */ `
       vec2 ax = normalize(vDir + vec2(1e-5, 0.0));
       float across = dot(q, vec2(-ax.y, ax.x)) / vRad;
       float fib = vnoise(vec2(across * 4.5 + vSeed * 40.0, h * 1.2 + vSeed * 7.0));
-      float edge = 1.0 - (1.0 - vLife) * 0.35;
-      a = smoothstep(edge, edge - 0.12, dist + (fib - 0.5) * 0.7) * smoothstep(0.0, 0.2, vLife);
+      float edge = 1.0 - (1.0 - vLife) * 0.5;
+      a = smoothstep(edge, edge - 0.12, dist + (fib - 0.5) * 0.7) * smoothstep(0.0, 0.6, vLife);
       a *= smoothstep(0.25, 0.55, fib + vLife * 0.35);
       gl_FragColor = vec4(lit * (0.95 + (1.0 - h) * 0.45), a * uOpacity * 0.85);
       if (gl_FragColor.a < 0.01) discard;
@@ -711,8 +711,10 @@ export function createStorm(
   scene.add(mist);
   let mCursor = 0;
   const emitMist = (x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number) => {
-    const i = mCursor;
-    mCursor = (mCursor + 1) % MIST;
+    let i = mCursor, tries = 0;
+    while (mLife[i] > 0 && tries++ < 32) i = (i + 1) % MIST;
+    if (mLife[i] > 0) return;
+    mCursor = (i + 1) % MIST;
     mPos.set([x, y, z], i * 3);
     mVel.set([vx, vy, vz], i * 3);
     mLife[i] = 1;
@@ -722,8 +724,11 @@ export function createStorm(
   let cursor = 0;
   let frame = 0;
   const emit = (x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, kind = 0) => {
-    const i = cursor;
-    cursor = (cursor + 1) % SPRAY;
+    // take a free slot; never recycle a drop that is still flying (it would vanish in mid-air)
+    let i = cursor, tries = 0;
+    while (sLife[i] > 0 && tries++ < 48) i = (i + 1) % SPRAY;
+    if (sLife[i] > 0) return;
+    cursor = (i + 1) % SPRAY;
     sPos.set([x, y, z], i * 3);
     sVel.set([vx, vy, vz], i * 3);
     sLife[i] = 1;
@@ -743,7 +748,7 @@ export function createStorm(
       emit(
         x + tx * (Math.random() - 0.5) * 4, y + Math.random() * 0.5, z + tz * (Math.random() - 0.5) * 4,
         nx * o + tx * along + bx, up * (0.6 + Math.random() * 0.5), nz * o + tz * along + bz,
-        0.22 + Math.random() * 0.35, 0.45 + Math.random() * 0.3, 2,
+        0.22 + Math.random() * 0.35, 2.2 + Math.random() * 0.8, 2,
       );
     }
     // droplets torn from the sheets: many, small, sizes skewed toward the fine end
@@ -754,7 +759,7 @@ export function createStorm(
       emit(
         x + tx * (Math.random() - 0.5) * 5, y + Math.random(), z + tz * (Math.random() - 0.5) * 5,
         nx * o + tx * along + bx, up * (0.3 + Math.random() * 0.9), nz * o + tz * along + bz,
-        0.03 + 0.12 * r * r * r, 0.6 + Math.random() * 0.8,
+        0.03 + 0.12 * r * r * r, 3.5 + Math.random() * 1.5,
       );
     }
     // mist: rises out of the break slowly and is carried off by the wind

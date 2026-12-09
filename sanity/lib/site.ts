@@ -380,7 +380,6 @@ function legacyHome(raw: RawSettings): Section[] {
         {_key: 'bible', kicker: 'I', title: 'The Bible', description: 'A way into the Greek New Testament. ad fontes.', link: {label: 'Enter', href: '/bible'}},
         {_key: 'works', kicker: 'II', title: 'Typology', description: 'Reformed Christian film and visual studies.', link: {label: 'Enter', href: '/works'}},
         {_key: 'journal', kicker: 'III', title: 'Journal', description: 'My Logos: essays, notes and reflections.', link: {label: 'Enter', href: '/journal'}},
-        {_key: 'greek', kicker: 'IV', title: 'Greek Letter Game', description: 'A little forest where Greek letters come to life.', link: {label: 'Play', href: '/greek-letter-game'}},
       ],
     },
     {

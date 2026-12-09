@@ -45,7 +45,7 @@ const hebrewSerif = Noto_Serif_Hebrew({
   display: "swap",
 });
 
-const FULLSCREEN_APPS = ["/studio", "/greek-letter-game", "/greek-blocks"];
+const FULLSCREEN_APPS = ["/studio"];
 
 export async function generateMetadata(): Promise<Metadata> {
   const settings = await getSettings();

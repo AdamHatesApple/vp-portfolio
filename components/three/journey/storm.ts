@@ -391,7 +391,7 @@ const sprayVertex = /* glsl */ `
     vec4 c0 = projectionMatrix * mv;
     float grow = aKind > 1.5 ? (1.0 + (1.0 - aLife) * 0.8) : aKind > 0.5 ? (1.0 + (1.0 - aLife) * 1.8) : 1.0; // sheets spread as they tear
     float r = aSize * grow * uViewport / max(-mv.z, 0.5);
-    float expo = aKind > 1.5 ? 0.14 : aKind > 0.5 ? 0.6 : 0.06;
+    float expo = aKind > 1.5 ? 0.03 : aKind > 0.5 ? 0.6 : 0.012;
     vec4 c1 = projectionMatrix * modelViewMatrix * vec4(position - aVel * expo, 1.0);
     vec2 n0 = c0.xy / c0.w, n1 = c1.xy / max(c1.w, 0.001);
     vec2 d = (n1 - n0) * 0.5 * uRes;
@@ -437,19 +437,21 @@ const sprayFragment = /* glsl */ `
     }
     if (vKind > 1.5) {
       // sheet: dense white water whose edges fray as it tears apart
-      // fibres run along the motion, so it reads as jets of water, not a puff
-      vec2 ax = normalize(vDir + vec2(1e-5, 0.0));
-      float across = dot(q, vec2(-ax.y, ax.x)) / vRad;
-      float fib = vnoise(vec2(across * 4.5 + vSeed * 40.0, h * 1.2 + vSeed * 7.0));
-      float edge = 1.0 - (1.0 - vLife) * 0.5;
-      a = smoothstep(edge, edge - 0.12, dist + (fib - 0.5) * 0.7) * smoothstep(0.0, 0.6, vLife);
-      a *= smoothstep(0.25, 0.55, fib + vLife * 0.35);
-      gl_FragColor = vec4(lit * (0.95 + (1.0 - h) * 0.45), a * uOpacity * 0.85);
+      // a clump of white water: a lumpy, rounded outline with foamy mottling, no streaks
+      vec2 c = q / vRad;
+      float ang = atan(c.y, c.x);
+      float lump = vnoise(vec2(ang * 1.6 + vSeed * 50.0, vSeed * 9.0)) * 0.45 + vnoise(vec2(ang * 4.0, vSeed * 21.0)) * 0.2;
+      float edge = (0.62 + lump) * (0.75 + 0.25 * vLife);
+      float body = smoothstep(edge, edge - 0.3, length(c));
+      float foam = vnoise(c * 3.2 + vSeed * 17.0);
+      a = body * mix(0.35, 0.95, foam * foam) * smoothstep(0.0, 0.6, vLife);
+      float shade = 0.8 + 0.35 * clamp(-c.y * 0.6 + 0.3, 0.0, 1.0); // lit from above
+      gl_FragColor = vec4(lit * shade * (0.85 + 0.3 * foam), a * uOpacity * 0.7);
       if (gl_FragColor.a < 0.01) discard;
       return;
     } else {
       // droplets: tiny and faint, so together they read as a fine rain of spray, not grains
-      a = smoothstep(1.0, 0.5, dist) * smoothstep(0.0, 0.3, vLife) * 0.6;
+      a = smoothstep(1.0, 0.6, dist) * smoothstep(0.0, 0.3, vLife) * 0.7;
       a *= min(1.0, vPx / 0.7);
     }
     a *= uOpacity;
@@ -748,7 +750,7 @@ export function createStorm(
       emit(
         x + tx * (Math.random() - 0.5) * 4, y + Math.random() * 0.5, z + tz * (Math.random() - 0.5) * 4,
         nx * o + tx * along + bx, up * (0.6 + Math.random() * 0.5), nz * o + tz * along + bz,
-        0.22 + Math.random() * 0.35, 2.2 + Math.random() * 0.8, 2,
+        0.15 + 0.85 * Math.pow(Math.random(), 2.5), 2.2 + Math.random() * 0.8, 2,
       );
     }
     // droplets torn from the sheets: many, small, sizes skewed toward the fine end

@@ -32,7 +32,7 @@ const GLYPHS = [...HE_GLYPHS, ...GR_GLYPHS];
 const GRID = 8;
 const CELL = 96;
 const RIPPLES = 8;
-const TRAIL = 24; // remembered points of the pointer's path
+const TRAIL = 32; // remembered segments of the pointer's path
 
 const vertexShader = /* glsl */ `
   attribute vec2 aBase;
@@ -49,12 +49,14 @@ const vertexShader = /* glsl */ `
   uniform vec2 uPtr;      // pointer in normalised screen coordinates
   uniform float uAspect;
   uniform float uPtrOn;
-  uniform vec4 uTrail[${TRAIL}];   // screen x, y, time, strength
-  uniform vec2 uTrailV[${TRAIL}];  // direction the pointer was moving
+  uniform vec4 uTrail[${TRAIL}];   // segment end: screen x, y, time, strength
+  uniform vec2 uTrailV[${TRAIL}];  // segment start: screen x, y
+  uniform float uFocus;            // distance the lens is focused at
   uniform float uPixelRatio;
   varying float vGlyph;
   varying float vAlpha;
   varying vec3 vColor;
+  varying float vBlur;
 
   // long swells rolling in toward the shore, with chop on top
   float wave(vec2 p, float t) {
@@ -120,23 +122,46 @@ const vertexShader = /* glsl */ `
     for (int i = 0; i < ${TRAIL}; i++) {
       vec4 q = uTrail[i];
       float age = uTime - q.z;
-      if (q.w <= 0.0 || age < 0.0 || age > 7.0) continue;
-      vec2 dv = (sp - q.xy) * vec2(uAspect, 1.0);
-      float fall = exp(-dot(dv, dv) / 0.009);
-      if (fall < 0.02) continue;
-      // out fast (about half a second), back slowly (several seconds)
-      float env = smoothstep(0.0, 0.45, age) * exp(-age * 0.55);
-      vec2 away = dv / max(length(dv), 1e-3);
-      vec2 swirl = vec2(-away.y, away.x) * rnd.x * min(age, 2.0) * 0.4;
-      vec2 dir = away * 0.6 + uTrailV[i] * 0.9 + rnd.xy * 0.55 + swirl;
+      if (q.w <= 0.0 || age < 0.0 || age > 9.0) continue;
+      // distance to the stroke as a line segment, so the wake is one continuous path
+      vec2 a0 = uTrailV[i] * vec2(uAspect, 1.0);
+      vec2 a1 = q.xy * vec2(uAspect, 1.0);
+      vec2 p0 = sp * vec2(uAspect, 1.0);
+      vec2 seg = a1 - a0;
+      float h = clamp(dot(p0 - a0, seg) / max(dot(seg, seg), 1e-6), 0.0, 1.0);
+      vec2 dv = p0 - (a0 + seg * h);
+      float fall = exp(-dot(dv, dv) / 0.02);
+      if (fall < 0.015) continue;
+      // eased: out over about a second, home again over five or six; no sudden start
+      float env = (1.0 - exp(-age * 3.0)) * exp(-age * 0.42);
+      vec2 along = seg / max(length(seg), 1e-4);
+      vec2 away = dv / max(length(dv), 1e-4);
+      float side = sign(dot(away, vec2(-along.y, along.x)) + 1e-4);
+      // a little eddy on each side of the stroke, like a hand drawn through water
+      vec2 curl = vec2(-along.y, along.x) * side * 0.5 + along * (0.7 + rnd.x * 0.3);
+      vec2 dir = away * 1.0 + curl * 0.35 * cos(age * 0.9) + rnd.xy * 0.25;
       disp.xy += dir * fall * env * q.w;
-      disp.z += rnd.z * fall * env * q.w * 1.6;
+      disp.z += (rnd.z * 0.8 + 0.35) * fall * env * q.w * 2.2; // mostly toward the eye
     }
     disp /= 1.0 + length(disp) * 0.35; // many strokes over one place don't send letters off screen
+    // the letters keep their distance: they lean away before the cursor reaches them,
+    // leaving a clear space around it that closes softly once it moves on
+    {
+      vec2 dv = (sp - uPtr) * vec2(uAspect, 1.0);
+      float r = length(dv);
+      float keep = uPtrOn * exp(-r * r / 0.02);
+      vec2 away = dv / max(r, 1e-4);
+      disp.xy += away * keep * (0.4 + rnd.y * 0.08);
+      disp.z += (rnd.z * 0.5 + 0.4) * keep * 0.5;
+    }
     float scatter = clamp(length(disp), 0.0, 1.0);
-    mv.xyz += vec3(disp.xy * 0.12, disp.z * 0.28) * (-mv.z);
+    mv.xyz += vec3(disp.xy * 0.1, disp.z * 0.32) * (-mv.z);
+    mv.z = min(mv.z, -1.5);
     gl_Position = projectionMatrix * mv;
-    gl_PointSize = (26.0 + aSeed * 8.0) * uPixelRatio * (1.0 / -mv.z) * 9.0;
+    // depth of field: letters off the focal distance soften and swell, like a lens
+    float depth = -mv.z;
+    vBlur = clamp(abs(1.0 / depth - 1.0 / uFocus) * uFocus * 0.55, 0.0, 0.7);
+    gl_PointSize = (26.0 + aSeed * 8.0) * uPixelRatio * (1.0 / depth) * 9.0 * (1.0 + vBlur * 0.5);
 
     // Hebrew on the left, Greek on the right
     vGlyph = (b.x - uCx) < 0.0 ? aGlyphHe : aGlyphGr;
@@ -147,7 +172,8 @@ const vertexShader = /* glsl */ `
     vec3 foam = vec3(0.86, 0.95, 1.0);
     vColor = mix(deep, foam, max(crestC, wall * 0.85));
     vColor = mix(vColor, vec3(1.0, 0.86, 0.6), scatter * 0.55); // letters catch gold light as they fly
-    vAlpha *= 1.0 - scatter * 0.25;
+    vAlpha *= 1.0 - scatter * 0.15;
+    vAlpha *= (1.0 - vBlur * 0.5) * exp(-max(depth - 25.0, 0.0) * 0.012); // soft focus, then haze
   }
 `;
 
@@ -156,12 +182,19 @@ const fragmentShader = /* glsl */ `
   varying float vGlyph;
   varying float vAlpha;
   varying vec3 vColor;
+  varying float vBlur;
   void main() {
     float g = floor(vGlyph + 0.5);
     vec2 cell = vec2(mod(g, ${GRID}.0), floor(g / ${GRID}.0));
-    vec2 uv = (cell + vec2(gl_PointCoord.x, gl_PointCoord.y)) / ${GRID}.0;
-    float a = texture2D(uAtlas, uv).a;
-    if (a < 0.05) discard;
+    // keep the glyph its own size while the sprite swells with blur
+    vec2 pc = (gl_PointCoord - 0.5) * (1.0 + vBlur * 0.5) + 0.5;
+    float inside = step(0.0, pc.x) * step(pc.x, 1.0) * step(0.0, pc.y) * step(pc.y, 1.0);
+    vec2 uv = (cell + clamp(pc, 0.02, 0.98)) / ${GRID}.0;
+    float sharp = texture2D(uAtlas, uv, vBlur * 2.4).a * inside;
+    // out of focus a letter becomes a soft disc of light (bokeh)
+    float disc = smoothstep(0.5, 0.15, length(gl_PointCoord - 0.5)) * 0.12;
+    float a = mix(sharp, max(sharp, disc), smoothstep(0.4, 0.7, vBlur));
+    if (a < 0.02) discard;
     gl_FragColor = vec4(vColor * a * vAlpha, 1.0);
   }
 `;
@@ -298,6 +331,7 @@ export default function SeaHero() {
         uAspect: { value: 1 },
         uTrail: { value: Array.from({ length: TRAIL }, () => new THREE.Vector4(0, 0, -99, 0)) },
         uTrailV: { value: Array.from({ length: TRAIL }, () => new THREE.Vector2()) },
+        uFocus: { value: 24 },
         uPtrOn: { value: 0 },
         uPixelRatio: { value: pixelRatio },
         uAtlas: { value: atlas },
@@ -365,31 +399,39 @@ export default function SeaHero() {
           if (hit.z > -120 && (moved > 3 || now() - lastRip.t > 0.6) && now() - lastRip.t > 0.12) ripple(hit.x, hit.z, openRef.current ? 0.2 : 0.55);
         }
       };
-      // remember the pointer's path as a ring of points; each one scatters what it crossed
+      // remember the pointer's path as a ring of short segments, drawn from a smoothed
+      // pointer each frame so the wake follows one soft curve
       let trailI = 0;
-      let lastT = { x: 0, y: 0, t: -1 };
+      const sm = new THREE.Vector2();
+      let lastM = { x: 0, y: 0, t: -1 };
       const mark = () => {
-        const dt = now() - lastT.t;
-        const dx = ndc.x - lastT.x;
-        const dy = ndc.y - lastT.y;
-        const dist = Math.hypot(dx * camera.aspect, dy);
-        if (lastT.t < 0 || dt > 0.5) {
-          lastT = { x: ndc.x, y: ndc.y, t: now() };
+        if (reduced || !ptrOn) {
+          lastM.t = -1;
           return;
         }
-        if (dist < 0.035 || reduced) return;
-        const speed = Math.min(dist / Math.max(dt, 0.016), 3);
-        u.uTrail.value[trailI].set(ndc.x, ndc.y, now(), 0.35 + Math.min(speed, 2) * 0.4);
-        u.uTrailV.value[trailI].set((dx * camera.aspect) / dist, dy / dist);
+        if (lastM.t < 0) {
+          sm.copy(ndc);
+          lastM = { x: sm.x, y: sm.y, t: now() };
+          return;
+        }
+        const dx = (sm.x - lastM.x) * camera.aspect;
+        const dy = sm.y - lastM.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 0.03) return;
+        const speed = dist / Math.max(now() - lastM.t, 0.016);
+        u.uTrail.value[trailI].set(sm.x, sm.y, now(), 0.3 + Math.min(speed, 2.5) * 0.3);
+        u.uTrailV.value[trailI].set(lastM.x, lastM.y);
         trailI = (trailI + 1) % TRAIL;
-        lastT = { x: ndc.x, y: ndc.y, t: now() };
+        lastM = { x: sm.x, y: sm.y, t: now() };
       };
       const onMove = (e: PointerEvent) => {
         ptrOn = true;
         toSea(e.clientX, e.clientY);
-        mark();
       };
-      const onLeave = () => (ptrOn = false);
+      const onLeave = () => {
+        ptrOn = false;
+        lastM.t = -1;
+      };
       let target = { cx: 0, w: 0, front: 20 };
       let shake = 0;
       const divide = (e?: PointerEvent) => {
@@ -408,8 +450,8 @@ export default function SeaHero() {
       host.addEventListener("pointermove", onMove);
       host.addEventListener("pointerleave", onLeave);
       host.addEventListener("pointerdown", divide);
-      // the sea divides on its own if the visitor only watches
-      const auto = window.setTimeout(() => divide(), reduced ? 0 : 9000);
+      // the sea divides only when pressed (with reduced motion it opens at once)
+      const auto = reduced ? window.setTimeout(() => divide(), 0) : 0;
       // now and then the sea throws a swell of its own
       let nextSwell = 1.5;
 
@@ -425,10 +467,13 @@ export default function SeaHero() {
         const raw = Math.min(clock.getDelta(), 0.25);
         const t = clock.elapsedTime;
         u.uTime.value = reduced ? 0 : t;
-        u.uPtrOn.value += ((ptrOn && openRef.current ? 1 : 0) - u.uPtrOn.value) * Math.min(raw * 3, 1);
-        u.uPtr.value.x += (ndc.x - u.uPtr.value.x) * Math.min(raw * 8, 1);
-        u.uPtr.value.y += (ndc.y - u.uPtr.value.y) * Math.min(raw * 8, 1);
+        u.uPtrOn.value += ((ptrOn ? 1 : 0) - u.uPtrOn.value) * Math.min(raw * 1.5, 1);
+        u.uPtr.value.x += (ndc.x - u.uPtr.value.x) * Math.min(raw * 4, 1);
+        u.uPtr.value.y += (ndc.y - u.uPtr.value.y) * Math.min(raw * 4, 1);
         u.uAspect.value = camera.aspect;
+        sm.x += (ndc.x - sm.x) * Math.min(raw * 14, 1);
+        sm.y += (ndc.y - sm.y) * Math.min(raw * 14, 1);
+        mark();
         if (!reduced && t > nextSwell) {
           ripple((Math.random() - 0.5) * xs * 1.4, -10 - Math.random() * 50, 0.25 + Math.random() * 0.2);
           nextSwell = t + 4 + Math.random() * 4;
@@ -439,8 +484,8 @@ export default function SeaHero() {
         u.uFront.value += (target.front - u.uFront.value) * Math.min(raw * 0.55, 1);
         u.uSurge.value = Math.max(0, u.uSurge.value - raw * 0.2);
         shake = Math.max(0, shake - raw * 0.5);
-        look.x += (ndc.x - look.x) * Math.min(raw * 2.5, 1);
-        look.y += (ndc.y - look.y) * Math.min(raw * 2.5, 1);
+        look.x += (ndc.x - look.x) * Math.min(raw * 1.2, 1);
+        look.y += (ndc.y - look.y) * Math.min(raw * 1.2, 1);
         // the camera walks a little way in once the way is open, and leans with the pointer
         const go = THREE.MathUtils.clamp((20 - u.uFront.value) / 190, 0, 1);
         const sh = shake * shake * 0.12; // a low rumble, not a jitter
@@ -450,7 +495,8 @@ export default function SeaHero() {
           14 - go * 10,
         );
         camera.lookAt(u.uCx.value * go + look.x * 2.0, 0.4 + go * 1.2 + look.y * 1.2, -40);
-        camera.rotateZ(-look.x * 0.03);
+        camera.rotateZ(-look.x * 0.015);
+        u.uFocus.value = 24 - go * 4;
         composer.render();
       };
       tick();

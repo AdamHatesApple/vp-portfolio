@@ -48,7 +48,7 @@ export default async function ChapterPage({ params }: { params: Params }) {
   return (
     <Reader
       {...data}
-      book={{ slug: book.slug, en: book.en, ko: book.ko, greek: book.greek, chapters: book.chapters }}
+      book={{ slug: book.slug, en: book.en, ko: book.ko, greek: book.greek, chapters: book.chapters, index: i }}
       chapter={chapter}
       numeral={greekNumeral(chapter)}
       prev={prev}

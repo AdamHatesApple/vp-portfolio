@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { lemmaDictionary } from "../../data/lexicon/lemmas";
-import type { Book } from "./books";
+import { BOOKS, type Book } from "./books";
 // note: the BTTB note for the article (G3588) was written for one verse, so it is not shown elsewhere
 import { parseRobinson } from "./robinson";
 
@@ -16,6 +16,7 @@ export type LexEntry = StrongsEntry & {
   gloss: string; // short English gloss for the interlinear line
   ko?: string; // BTTB Korean meaning, where written
   bttb?: { meaningEn: string; meaningKo: string; originEn: string; originKo: string };
+  dist: number[]; // occurrences in each of the 27 books, in BOOKS order
 };
 export type ChapterData = {
   verses: Verse[];
@@ -55,11 +56,32 @@ function shortKo(n: number, ko?: string) {
   return ko ? ko.split(/[,;(]/)[0].trim() : undefined;
 }
 
+/** Occurrences of each Strong's number in each book, counted once over the whole New Testament. */
+let distIndex: Map<number, number[]> | null = null;
+async function distribution() {
+  if (distIndex) return distIndex;
+  const idx = new Map<number, number[]>();
+  for (const [bi, b] of BOOKS.entries()) {
+    const d = await json<{ chapters: RawVerse[][] }>(`rp2018/${b.code}.json`);
+    for (const ch of d.chapters)
+      for (const v of ch)
+        for (const [, s] of v.w)
+          for (const n of Array.isArray(s) ? s : [s]) {
+            let row = idx.get(n);
+            if (!row) idx.set(n, (row = new Array(BOOKS.length).fill(0)));
+            row[bi]++;
+          }
+  }
+  distIndex = idx;
+  return idx;
+}
+
 export async function loadChapter(book: Book, chapter: number): Promise<ChapterData | null> {
   const data = await json<{ chapters: RawVerse[][] }>(`rp2018/${book.code}.json`);
   const raw = data.chapters[chapter - 1];
   if (!raw) return null;
   const strongs = await json<Record<string, StrongsEntry>>("strongs-greek.json");
+  const dist = await distribution();
   const verses: Verse[] = raw
     .filter((v) => v.w.length)
     .map((v) => ({ v: v.v, para: v.p === 1, words: v.w.map(([t, s, c]) => ({ t, s: Array.isArray(s) ? s : [s], c })) }));
@@ -75,7 +97,7 @@ export async function loadChapter(book: Book, chapter: number): Promise<ChapterD
         if (lex[n] || !strongs[n]) continue;
         const e = strongs[n];
         const b = bttbFor(e.lemma);
-        lex[n] = { ...e, gloss: shortGloss(e, n), ko: shortKo(n, b?.meaningKo), bttb: b && n !== 3588 ? { meaningEn: b.meaningEn, meaningKo: b.meaningKo, originEn: b.originEn, originKo: clean(b.originKo) } : undefined };
+        lex[n] = { ...e, gloss: shortGloss(e, n), ko: shortKo(n, b?.meaningKo), bttb: b && n !== 3588 ? { meaningEn: b.meaningEn, meaningKo: b.meaningKo, originEn: b.originEn, originKo: clean(b.originKo) } : undefined, dist: dist.get(n) ?? [] };
       }
     }
   let notes: ChapterData["notes"] = null;

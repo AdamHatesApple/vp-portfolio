@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { BOOKS } from "../../lib/bible/books";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { booksOf } from "../../lib/bible/books";
 import type { ChapterData, Token } from "../../lib/bible/load";
 import SplitReveal from "../motion/SplitReveal";
 
 type Props = ChapterData & {
-  book: { slug: string; en: string; ko: string; greek: string; chapters: number; index: number };
+  book: { slug: string; en: string; ko: string; orig: string; chapters: number; index: number; testament: "ot" | "nt" };
   chapter: number;
   numeral: string;
   prev: { href: string; label: string } | null;
@@ -19,8 +19,11 @@ type Mode = "read" | "inter";
 type Lang = "en" | "ko" | "both";
 type Pick = { v: number; i: number };
 
-const greekFont = { fontFamily: "var(--font-greek-serif), serif" } as const;
-const strip = (w: string) => w.replace(/[.,·;:’'“”"()\[\]—¶]/g, "");
+/** The original-language font is set per page (Greek or Hebrew) through a CSS variable. */
+const greekFont = { fontFamily: "var(--orig-font), serif" } as const;
+const strip = (w: string) => w.replace(/[.,·;:’'“”"()\[\]—¶׃]/g, "");
+/** Which testament the page shows: Hebrew is read right to left. */
+const Orig = createContext<{ ot: boolean; lang: string; dir: "ltr" | "rtl" }>({ ot: false, lang: "grc", dir: "ltr" });
 
 export default function Reader(props: Props) {
   const { book, chapter, verses, lex, codes, notes } = props;
@@ -75,11 +78,14 @@ export default function Reader(props: Props) {
     [occ, at],
   );
   const select = useCallback((v: number, i: number) => setPick((p) => (p && p.v === v && p.i === i ? null : { v, i })), []);
+  const ot = book.testament === "ot";
+  const orig = useMemo(() => ({ ot, lang: ot ? "hbo" : "grc", dir: (ot ? "rtl" : "ltr") as "ltr" | "rtl" }), [ot]);
   const showEn = lang !== "ko";
   const showKo = lang !== "en";
 
   return (
-    <main data-tone="paper" className="relative min-h-screen px-5 pb-32 pt-32 sm:px-10 sm:pt-40">
+    <Orig.Provider value={orig}>
+    <main data-tone="paper" className="relative min-h-screen px-5 pb-32 pt-32 sm:px-10 sm:pt-40" style={{ ["--orig-font" as string]: ot ? "var(--font-hebrew)" : "var(--font-greek-serif)" }}>
       <div aria-hidden className="vellum pointer-events-none fixed inset-0 -z-10" />
       <div className="mx-auto max-w-7xl">
         <nav className="flex flex-wrap items-center gap-3 text-[11px] uppercase tracking-[0.28em] text-muted" aria-label="Breadcrumb">
@@ -92,8 +98,8 @@ export default function Reader(props: Props) {
 
         <header className="mt-10 grid gap-8 border-b border-line pb-10 md:grid-cols-[1fr_auto] md:items-end">
           <div>
-            <h1 lang="grc" style={greekFont} className="text-[13vw] leading-[1] tracking-[-0.01em] sm:text-[8vw] lg:text-[6.5rem]">
-              <SplitReveal key={`${book.slug}-${chapter}`} as="span" onView={false} text={book.greek} />{" "}
+            <h1 lang={orig.lang} dir={orig.dir} style={greekFont} className="text-[13vw] leading-[1] tracking-[-0.01em] sm:text-[8vw] lg:text-[6.5rem]">
+              <SplitReveal key={`${book.slug}-${chapter}`} as="span" onView={false} text={book.orig} />{" "}
               <motion.span key={`n-${chapter}`} initial={{ opacity: 0, filter: "blur(8px)" }} animate={{ opacity: 1, filter: "blur(0px)" }} transition={{ delay: 0.35, duration: 0.9 }} className="gold-leaf inline-block">
                 {props.numeral}
               </motion.span>
@@ -101,7 +107,7 @@ export default function Reader(props: Props) {
             <p className="mt-4 font-serif text-xl text-muted sm:text-2xl">
               {book.en} {chapter} · {book.ko} {chapter}장
             </p>
-            {book.chapters > 1 && (
+            {book.chapters > 1 && book.chapters <= 50 && (
               <nav aria-label="Chapters" className="mt-6 flex max-w-2xl flex-wrap gap-x-1 gap-y-1 font-mono text-[11px]">
                 {Array.from({ length: book.chapters }, (_, k) => k + 1).map((n) => (
                   <Link
@@ -166,14 +172,14 @@ export default function Reader(props: Props) {
         </div>
 
         <div className="mt-12 grid gap-12 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
-          <motion.article key={`${book.slug}-${chapter}-${mode}`} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }} lang="grc" aria-label={`${book.en} ${chapter}, Greek text`}>
+          <motion.article key={`${book.slug}-${chapter}-${mode}`} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }} lang={orig.lang} dir={orig.dir} aria-label={`${book.en} ${chapter}, ${ot ? "Hebrew" : "Greek"} text`}>
             {mode === "read" ? (
               <ReadingText verses={verses} pick={pick} focus={focus} onPick={select} />
             ) : (
               <Interlinear verses={verses} lex={lex} pick={pick} focus={focus} onPick={select} showEn={showEn} showKo={showKo} />
             )}
             {notes && (
-              <section className="mt-16 border-t border-line pt-8" lang="en">
+              <section className="mt-16 border-t border-line pt-8" lang="en" dir="ltr">
                 <p className="label">Translation · 번역</p>
                 <ol className="mt-6 space-y-5">
                   {verses.map((v) => {
@@ -203,9 +209,9 @@ export default function Reader(props: Props) {
               ) : (
                 <div className="border-l border-line pl-6 text-sm leading-7 text-muted">
                   <p className="label">Word study</p>
-                  <p className="mt-4">Tap any Greek word to see its dictionary form, its parsing and Strong&apos;s definition.</p>
+                  <p className="mt-4">Tap any {ot ? "Hebrew" : "Greek"} word to see its dictionary form, its parsing and Strong&apos;s definition.</p>
                   <p lang="ko" className="mt-2">
-                    그리스어 단어를 누르면 원형, 품사 분석, Strong 사전 뜻이 나와요.
+                    {ot ? "히브리어" : "그리스어"} 단어를 누르면 원형, 품사 분석, Strong 사전 뜻이 나와요.
                   </p>
                 </div>
               )}
@@ -243,6 +249,7 @@ export default function Reader(props: Props) {
         </footer>
       </div>
     </main>
+    </Orig.Provider>
   );
 }
 
@@ -274,30 +281,31 @@ function wordClass(active: boolean, same: boolean) {
 
 /** The Greek as a printed page: paragraphs, small red verse numbers. */
 function ReadingText({ verses, pick, focus, onPick }: TextProps) {
+  const { ot } = useContext(Orig);
   const paras: (typeof verses)[] = [];
   verses.forEach((v, k) => {
     if (k === 0 || v.para) paras.push([]);
     paras[paras.length - 1].push(v);
   });
   return (
-    <div style={greekFont} className="max-w-[46rem] space-y-6 text-[1.45rem] leading-[2.1] sm:text-[1.6rem]">
+    <div style={greekFont} className={`max-w-[46rem] space-y-6 ${ot ? "text-[1.7rem] leading-[2.2] sm:text-[1.95rem]" : "text-[1.45rem] leading-[2.1] sm:text-[1.6rem]"}`}>
       {paras.map((p, k) => (
         <p key={k}>
           {p.map((v) => (
             <span key={v.v} id={`v${v.v}`}>
-              {k === 0 && v === p[0] ? null : <sup className="mr-1 font-sans text-[0.5em] font-medium text-rubric">{v.v}</sup>}
+              {!ot && k === 0 && v === p[0] ? null : <sup className="mr-1 font-sans text-[0.5em] font-medium text-rubric">{v.v}</sup>}
               {v.words.map((w, i) => {
                 const active = pick?.v === v.v && pick.i === i;
                 const same = !active && focus !== undefined && w.s.includes(focus);
                 // the chapter opens with an illuminated initial, as in a manuscript
-                const first = k === 0 && v === p[0] && i === 0;
+                const first = !ot && k === 0 && v === p[0] && i === 0;
                 const chars = Array.from(w.t.normalize("NFC"));
                 return (
                   <span key={i}>
                     {first && <Initial letter={chars[0]} />}
                     <button id={`w-${v.v}-${i}`} type="button" aria-label={first ? w.t : undefined} onClick={() => onPick(v.v, i)} className={`rounded-[3px] px-[2px] py-[0.08em] leading-[1.3] transition-colors duration-300 ${wordClass(active, same)}`}>
                       {first ? chars.slice(1).join("") : w.t}
-                    </button>{" "}
+                    </button>{w.t.endsWith("־") ? "" : " "}
                   </span>
                 );
               })}
@@ -332,13 +340,13 @@ function Interlinear({ verses, lex, pick, focus, onPick, showEn, showKo }: TextP
                   <span style={greekFont} className="text-xl leading-8 sm:text-[1.4rem]">
                     {strip(w.t)}
                   </span>
-                  {showEn && e?.gloss && <span className={`max-w-[9rem] truncate text-[11px] ${active ? "text-paper/85" : "text-muted"}`}>{e.gloss}</span>}
+                  {showEn && e?.gloss && <span dir="ltr" className={`max-w-[9rem] truncate text-[11px] ${active ? "text-paper/85" : "text-muted"}`}>{e.gloss}</span>}
                   {showKo && e?.ko && (
-                    <span lang="ko" className={`max-w-[9rem] truncate text-[11px] ${active ? "text-paper/85" : "text-muted"}`}>
+                    <span lang="ko" dir="ltr" className={`max-w-[9rem] truncate text-[11px] ${active ? "text-paper/85" : "text-muted"}`}>
                       {e.ko}
                     </span>
                   )}
-                  <span className={`mt-0.5 font-mono text-[9px] tracking-wider ${active ? "text-paper/75" : "text-gold"}`}>{w.c}</span>
+                  <span dir="ltr" className={`mt-0.5 font-mono text-[9px] tracking-wider ${active ? "text-paper/75" : "text-gold"}`}>{w.c}</span>
                 </button>
               );
             })}
@@ -372,13 +380,14 @@ function WordCard({
   showKo: boolean;
   onClose: () => void;
 }) {
+  const { ot, lang } = useContext(Orig);
   const parse = codes[word.c];
   const speak = (text: string) => {
     if (!("speechSynthesis" in window)) return;
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = "el-GR";
+    u.lang = ot ? "he-IL" : "el-GR";
     u.rate = 0.8;
-    const voice = window.speechSynthesis.getVoices().find((x) => x.lang.toLowerCase().startsWith("el"));
+    const voice = window.speechSynthesis.getVoices().find((x) => x.lang.toLowerCase().startsWith(ot ? "he" : "el"));
     if (voice) u.voice = voice;
     window.speechSynthesis.cancel();
     window.speechSynthesis.speak(u);
@@ -387,7 +396,7 @@ function WordCard({
     <div className="text-sm leading-7">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <p lang="grc" style={greekFont} className="text-4xl leading-tight">
+          <p lang={lang} style={greekFont} className="text-4xl leading-tight">
             {strip(word.t)}
           </p>
           <p className="mt-2 font-mono text-[11px] tracking-wider text-gold">{word.c}</p>
@@ -413,15 +422,15 @@ function WordCard({
         return (
           <div key={n} className="mt-5 border-t border-line pt-4">
             <div className="flex items-baseline justify-between gap-3">
-              <p lang="grc" style={greekFont} className="text-2xl">
+              <p lang={lang} style={greekFont} className="text-2xl">
                 {e.lemma}
               </p>
-              <span className="font-mono text-[11px] text-muted">G{n}</span>
+              <span className="font-mono text-[11px] text-muted">{ot ? "H" : "G"}{n}</span>
             </div>
             <p className="text-muted">
               <i>{e.translit}</i>
               {e.pron ? ` · ${e.pron}` : ""}
-              <button type="button" onClick={() => speak(e.lemma)} className="ml-3 text-xs text-rubric hover:underline" title="Uses your browser's modern Greek voice, not a reconstruction of Koine pronunciation">
+              <button type="button" onClick={() => speak(e.lemma)} className="ml-3 text-xs text-rubric hover:underline" title={ot ? "Uses your browser's modern Hebrew voice, not a reconstruction of biblical pronunciation" : "Uses your browser's modern Greek voice, not a reconstruction of Koine pronunciation"}>
                 ▶ listen
               </button>
             </p>
@@ -452,7 +461,7 @@ function WordCard({
               </p>
             )}
             {e.deriv && <p className="mt-1 text-xs text-muted">{e.deriv}</p>}
-            {e.dist.length > 0 && <Distribution key={n} dist={e.dist} current={bookIndex} />}
+            {e.dist.length > 0 && <Distribution key={n} dist={e.dist} current={bookIndex} ot={ot} />}
           </div>
         );
       })}
@@ -510,14 +519,15 @@ function Initial({ letter }: { letter: string }) {
 }
 
 /** How often a lemma occurs in each of the 27 books, with this book marked. */
-function Distribution({ dist, current }: { dist: number[]; current: number }) {
+function Distribution({ dist, current, ot }: { dist: number[]; current: number; ot: boolean }) {
+  const BOOKS = booksOf(ot ? "ot" : "nt");
   const max = Math.max(...dist, 1);
   const total = dist.reduce((a, b) => a + b, 0);
   const groups = BOOKS.map((b, i) => (i > 0 && BOOKS[i - 1].group !== b.group ? i : -1)).filter((i) => i > 0);
   return (
     <div className="mt-5">
       <div className="flex items-baseline justify-between">
-        <p className="text-[10px] uppercase tracking-[0.24em] text-muted">New Testament · 신약 분포</p>
+        <p className="text-[10px] uppercase tracking-[0.24em] text-muted">{ot ? "Hebrew Bible · 구약 분포" : "New Testament · 신약 분포"}</p>
         <p className="font-mono text-[11px] text-muted">{total.toLocaleString("en")}×</p>
       </div>
       <div className="relative mt-3 flex h-20 items-end gap-[2px]">
@@ -537,14 +547,12 @@ function Distribution({ dist, current }: { dist: number[]; current: number }) {
         ))}
       </div>
       <div className="mt-1.5 flex justify-between font-mono text-[9px] uppercase tracking-wider text-muted">
-        <span>Matt</span>
-        <span>Acts</span>
-        <span>Paul</span>
-        <span>Heb–Jude</span>
-        <span>Rev</span>
+        {(ot ? ["Gen", "Josh", "Job", "Isa", "Mal"] : ["Matt", "Acts", "Paul", "Heb–Jude", "Rev"]).map((l) => (
+          <span key={l}>{l}</span>
+        ))}
       </div>
       <p className="mt-2 text-xs text-muted">
-        {BOOKS[current].en}: {dist[current]} · 신약 전체 {total.toLocaleString("en")}번
+        {BOOKS[current].en}: {dist[current]} · {ot ? "구약" : "신약"} 전체 {total.toLocaleString("en")}번
       </p>
     </div>
   );

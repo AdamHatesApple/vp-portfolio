@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Reader from "../../../../components/bible/Reader";
-import { BOOKS, SOURCE_NOTE, bookBySlug, greekNumeral } from "../../../../lib/bible/books";
+import { ALL_BOOKS, OT_SOURCE_NOTE, SOURCE_NOTE, bookBySlug, booksOf, greekNumeral, hebrewNumeral } from "../../../../lib/bible/books";
 import { loadChapter } from "../../../../lib/bible/load";
 
 type Params = Promise<{ book: string; chapter: string }>;
@@ -9,7 +9,7 @@ type Params = Promise<{ book: string; chapter: string }>;
 export const dynamicParams = false;
 
 export function generateStaticParams() {
-  return BOOKS.flatMap((b) => Array.from({ length: b.chapters }, (_, k) => ({ book: b.slug, chapter: String(k + 1) })));
+  return ALL_BOOKS.flatMap((b) => Array.from({ length: b.chapters }, (_, k) => ({ book: b.slug, chapter: String(k + 1) })));
 }
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
@@ -17,8 +17,11 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   const book = bookBySlug(slug);
   if (!book) return {};
   return {
-    title: `${book.en} ${chapter} · Greek New Testament`,
-    description: `${book.greek} ${chapter} in the Byzantine Majority Text (Robinson-Pierpont 2018), with parsing and Strong's definitions for every word.`,
+    title: book.testament === "ot" ? `${book.en} ${chapter} · Hebrew Bible` : `${book.en} ${chapter} · Greek New Testament`,
+    description:
+      book.testament === "ot"
+        ? `${book.orig} ${chapter} in the Hebrew of the Westminster Leningrad Codex, with parsing and Strong's definitions for every word.`
+        : `${book.orig} ${chapter} in the Byzantine Majority Text (Robinson-Pierpont 2018), with parsing and Strong's definitions for every word.`,
     alternates: { canonical: `/bible/${book.slug}/${chapter}` },
   };
 }
@@ -30,9 +33,10 @@ export default async function ChapterPage({ params }: { params: Params }) {
   if (!book || !Number.isInteger(chapter) || chapter < 1 || chapter > book.chapters) notFound();
   const data = await loadChapter(book, chapter);
   if (!data) notFound();
-  const i = BOOKS.indexOf(book);
-  const prevBook = BOOKS[i - 1];
-  const nextBook = BOOKS[i + 1];
+  const g = ALL_BOOKS.indexOf(book);
+  const i = booksOf(book.testament).indexOf(book); // position within its testament
+  const prevBook = ALL_BOOKS[g - 1];
+  const nextBook = ALL_BOOKS[g + 1];
   const prev =
     chapter > 1
       ? { href: `/bible/${book.slug}/${chapter - 1}`, label: `${book.en} ${chapter - 1}` }
@@ -48,12 +52,12 @@ export default async function ChapterPage({ params }: { params: Params }) {
   return (
     <Reader
       {...data}
-      book={{ slug: book.slug, en: book.en, ko: book.ko, greek: book.greek, chapters: book.chapters, index: i }}
+      book={{ slug: book.slug, en: book.en, ko: book.ko, orig: book.orig, chapters: book.chapters, index: i, testament: book.testament }}
       chapter={chapter}
-      numeral={greekNumeral(chapter)}
+      numeral={book.testament === "ot" ? hebrewNumeral(chapter) : greekNumeral(chapter)}
       prev={prev}
       next={next}
-      source={SOURCE_NOTE}
+      source={book.testament === "ot" ? OT_SOURCE_NOTE : SOURCE_NOTE}
     />
   );
 }

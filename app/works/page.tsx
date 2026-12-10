@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import HorizontalGallery from "../../components/sections/HorizontalGallery";
 import WorksIndexList from "../../components/sections/WorksIndexList";
 import BreadcrumbJsonLd from "../../components/seo/BreadcrumbJsonLd";
+import TempleJourneySection from "../../components/sections/TempleJourneySection";
 import PageIntro from "../../components/site/PageIntro";
 import { sanityFetch } from "../../sanity/lib/client";
 import { PROJECTS_QUERY } from "../../sanity/lib/queries";
@@ -32,7 +33,11 @@ export default async function WorksPage() {
           { name: "Works", url: "https://bttbmovement.com/works" },
         ]}
       />
-      <PageIntro label="Typology" title="Works" intro="Reformed Christian film and visual studies: every frame pointing back to the Word." />
+      {/* the temple, from the tent in the wilderness onward; the button on it skips straight to the works */}
+      <TempleJourneySection skipHref="#works" />
+      <div id="works" className="scroll-mt-0">
+        <PageIntro label="Typology" title="Works" intro="Reformed Christian film and visual studies: every frame pointing back to the Word." />
+      </div>
       {featured.length > 1 && (
         <HorizontalGallery
           label="Selected"

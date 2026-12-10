@@ -1,0 +1,167 @@
+[
+ {
+  "stop": "approach",
+  "title": "The Tabernacle",
+  "eyebrow": "Exodus 25–40",
+  "lead": "A tent for the living God",
+  "body": "In the wilderness of Sinai the LORD had Moses raise a tent, measured cubit by cubit after the pattern shown him on the mountain. From here the story of the temple begins.",
+  "verse": {
+   "text": "And let them make me a sanctuary; that I may dwell among them.",
+   "reference": "Exodus 25:8"
+  },
+  "note": "Where the tent stood in the court, and the look of the land around it, are a reconstruction."
+ },
+ {
+  "stop": "court",
+  "title": "The court",
+  "eyebrow": "Exodus 27:9–18",
+  "lead": "A hundred cubits by fifty",
+  "body": "Hangings of fine twined linen, five cubits high, shut the court in: twenty pillars on the south, twenty on the north, ten on the west, all in sockets of bronze with hooks and fillets of silver. One cubit here is taken as about 45 cm.",
+  "verse": {
+   "text": "The length of the court shall be an hundred cubits, and the breadth fifty every where, and the height five cubits of fine twined linen, and their sockets of brass.",
+   "reference": "Exodus 27:18"
+  },
+  "note": "The text does not say what the court pillars were made of; acacia is assumed."
+ },
+ {
+  "stop": "gate",
+  "title": "The gate",
+  "eyebrow": "Exodus 27:16",
+  "lead": "One way in",
+  "body": "On the east side, a screen of twenty cubits: blue, purple and scarlet worked into fine linen, on four pillars. There was no other entrance.",
+  "verse": {
+   "text": "And for the gate of the court shall be an hanging of twenty cubits, of blue, and purple, and scarlet, and fine twined linen, wrought with needlework: and their pillars shall be four, and their sockets four.",
+   "reference": "Exodus 27:16"
+  },
+  "note": "The pattern of the needlework is not described; the lozenges are an illustration."
+ },
+ {
+  "stop": "altar",
+  "title": "The altar of burnt offering",
+  "eyebrow": "Exodus 27:1–8",
+  "lead": "Five cubits square, three high",
+  "body": "The first thing inside the gate. Acacia boards overlaid with bronze, hollow, with a horn at each corner and a grating of bronze network halfway up.",
+  "verse": {
+   "text": "And thou shalt make an altar of shittim wood, five cubits long, and five cubits broad; the altar shall be foursquare: and the height thereof shall be three cubits.",
+   "reference": "Exodus 27:1"
+  }
+ },
+ {
+  "stop": "laver",
+  "title": "The laver",
+  "eyebrow": "Exodus 30:17–21",
+  "lead": "Bronze and water",
+  "body": "Between the altar and the tent stood a basin of bronze, made from the mirrors of the women who served at the door. Aaron and his sons washed here before they went in.",
+  "verse": {
+   "text": "Thou shalt also make a laver of brass, and his foot also of brass, to wash withal: and thou shalt put it between the tabernacle of the congregation and the altar, and thou shalt put water therein.",
+   "reference": "Exodus 30:18"
+  },
+  "note": "The text gives the laver no measurements and no shape."
+ },
+ {
+  "stop": "tent",
+  "title": "The tent",
+  "eyebrow": "Exodus 26:1–14",
+  "lead": "Thirty cubits long",
+  "body": "From outside it was plain: a long, low tent under dark skins. Everything costly was hidden inside.",
+  "verse": {
+   "text": "And thou shalt make a covering for the tent of rams' skins dyed red, and a covering above of badgers' skins.",
+   "reference": "Exodus 26:14"
+  },
+  "note": "Tachash, the outer skin, is a word of uncertain meaning (KJV “badgers’ skins”). The size of the two skin coverings is not given."
+ },
+ {
+  "stop": "coverings",
+  "title": "Four coverings",
+  "eyebrow": "Exodus 26:1–13",
+  "lead": "Skins, goats’ hair, and linen with cherubim",
+  "body": "Under the skins lay eleven curtains of goats’ hair, thirty cubits by four. Under those, ten curtains of fine linen, twenty-eight by four, in blue, purple and scarlet with cherubim, joined by fifty clasps of gold.",
+  "verse": {
+   "text": "Moreover thou shalt make the tabernacle with ten curtains of fine twined linen, and blue, and purple, and scarlet: with cherubims of cunning work shalt thou make them.",
+   "reference": "Exodus 26:1"
+  },
+  "note": "How the cherubim looked on the cloth is not described."
+ },
+ {
+  "stop": "boards",
+  "title": "The frame",
+  "eyebrow": "Exodus 26:15–30",
+  "lead": "Forty-eight boards in sockets of silver",
+  "body": "Boards of acacia overlaid with gold, ten cubits high and a cubit and a half wide: twenty a side, eight at the west. Each stood in two sockets of silver, and five bars held each wall, the middle bar running from end to end.",
+  "verse": {
+   "text": "Ten cubits shall be the length of a board, and a cubit and a half shall be the breadth of one board.",
+   "reference": "Exodus 26:16"
+  },
+  "note": "The thickness of the boards is not given. The inner width of ten cubits is an inference from the boards."
+ },
+ {
+  "stop": "holy",
+  "title": "The holy place",
+  "eyebrow": "Exodus 26:33–35",
+  "lead": "Twenty cubits of gold and lamplight",
+  "body": "No window. The only light came from the seven lamps. Table on the north, lampstand on the south, the altar of incense before the veil.",
+  "verse": {
+   "text": "And thou shalt set the table without the vail, and the candlestick over against the table on the side of the tabernacle toward the south: and thou shalt put the table on the north side.",
+   "reference": "Exodus 26:35"
+  },
+  "note": "Exactly where each vessel stood along the room is not given."
+ },
+ {
+  "stop": "lampstand",
+  "title": "The lampstand",
+  "eyebrow": "Exodus 25:31–40",
+  "lead": "One talent of pure gold",
+  "body": "Beaten out of a single piece: a shaft and six branches, three from each side, with cups made like almond blossoms, and seven lamps to give light over against it.",
+  "verse": {
+   "text": "And thou shalt make a candlestick of pure gold: of beaten work shall the candlestick be made: his shaft, and his branches, his bowls, his knops, and his flowers, shall be of the same.",
+   "reference": "Exodus 25:31"
+  },
+  "note": "Its height and the curve of its branches are not in the text."
+ },
+ {
+  "stop": "table",
+  "title": "The table of showbread",
+  "eyebrow": "Exodus 25:23–30; Leviticus 24:5–6",
+  "lead": "Bread before his face",
+  "body": "Acacia overlaid with gold, two cubits by one, a cubit and a half high. Twelve loaves lay on it in two rows, six in a row, set in order every sabbath.",
+  "verse": {
+   "text": "And thou shalt set upon the table shewbread before me alway.",
+   "reference": "Exodus 25:30"
+  },
+  "note": "The shape of the loaves is not described."
+ },
+ {
+  "stop": "incense",
+  "title": "The veil",
+  "eyebrow": "Exodus 26:31–33; 30:1–6",
+  "lead": "Between the holy and the most holy",
+  "body": "Before the veil stood the golden altar of incense, a cubit square and two high. The veil itself, blue, purple and scarlet with cherubim, hung on four pillars under the clasps and closed the way.",
+  "verse": {
+   "text": "And thou shalt hang up the vail under the taches, that thou mayest bring in thither within the vail the ark of the testimony: and the vail shall divide unto you between the holy place and the most holy.",
+   "reference": "Exodus 26:33"
+  }
+ },
+ {
+  "stop": "ark",
+  "title": "The ark and the mercy seat",
+  "eyebrow": "Exodus 25:10–22",
+  "lead": "Two and a half cubits long",
+  "body": "Within the veil, one thing only: a chest of acacia overlaid with pure gold within and without, and on it a cover of pure gold with two cherubim of beaten work, their wings spread upward, their faces toward one another.",
+  "verse": {
+   "text": "And there I will meet with thee, and I will commune with thee from above the mercy seat, from between the two cherubims which are upon the ark of the testimony, of all things which I will give thee in commandment unto the children of Israel.",
+   "reference": "Exodus 25:22"
+  },
+  "note": "The form of the cherubim is not described, and the light shown here is an illustration: the text says only that the LORD would meet with Moses there. That the room was a cube of ten cubits is an inference."
+ },
+ {
+  "stop": "cloud",
+  "title": "The glory",
+  "eyebrow": "Exodus 40:34–38",
+  "lead": "Cloud by day, fire by night",
+  "body": "When the work was finished, the cloud covered the tent and the glory of the LORD filled it. So it was through all their journeys.",
+  "verse": {
+   "text": "For the cloud of the LORD was upon the tabernacle by day, and fire was on it by night, in the sight of all the house of Israel, throughout all their journeys.",
+   "reference": "Exodus 40:38"
+  }
+ }
+]

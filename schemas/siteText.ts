@@ -9,11 +9,12 @@ export default defineType({
   type: 'document',
   icon: TextIcon,
   groups: SITE_TEXT_GROUPS.map((g, i) => ({name: g.name, title: g.title, default: i === 0})),
-  fields: SITE_TEXT_ROWS.map(([group, name, value, where]) =>
+  // in the order of the tabs, and inside a tab from the top of the screen down
+  fields: SITE_TEXT_GROUPS.flatMap((g) => SITE_TEXT_ROWS.filter((row) => row[0] === g.name)).map(([group, name, value, where]) =>
     defineField({
       name,
-      title: value.length > 48 ? `${value.slice(0, 48)}…` : value,
-      description: `${where}. 비워 두면 처음 문구가 나옵니다: “${value}”`,
+      title: where,
+      description: `비워 두면 처음 문구가 나옵니다: “${value.length > 90 ? `${value.slice(0, 90)}…` : value}”`,
       type: value.length > 60 ? 'text' : 'string',
       ...(value.length > 60 ? {rows: 2} : {}),
       group,

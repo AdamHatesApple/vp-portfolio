@@ -2,6 +2,15 @@
 
 import { motion } from "motion/react";
 import type { ElementType } from "react";
+import { vercelStegaDecode, vercelStegaSplit } from "@vercel/stega";
+
+/** In the Studio's Preview a text ends in invisible characters naming its field: keep them off the letters, on the element. */
+function editable(text: string) {
+  const { cleaned, encoded } = vercelStegaSplit(text);
+  const info = encoded ? vercelStegaDecode(text) : null;
+  return { cleaned, attrs: info ? { "data-sanity-edit-info": JSON.stringify(info) } : {} };
+}
+
 
 type Props = {
   text: string;
@@ -14,13 +23,14 @@ type Props = {
 
 /** Headline that rises in word by word from behind a mask. */
 export default function SplitReveal({ text, as: Tag = "h2", className, delay = 0, onView = true }: Props) {
-  const words = text.split(/\s+/).filter(Boolean);
+  const { cleaned, attrs } = editable(text);
+  const words = cleaned.split(/\s+/).filter(Boolean);
   const trigger = onView
     ? { whileInView: "show" as const, viewport: { once: true, margin: "-10% 0px" } }
     : { animate: "show" as const };
 
   return (
-    <Tag className={className} aria-label={text}>
+    <Tag className={className} aria-label={cleaned} {...attrs}>
       <motion.span
         aria-hidden
         className="inline"

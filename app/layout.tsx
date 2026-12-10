@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import PreviewTextFix from "../components/site/PreviewTextFix";
 import { EB_Garamond, Geist_Mono, Inter, Noto_Serif, Noto_Serif_Hebrew } from "next/font/google";
 import "./globals.css";
 import Cursor from "../components/motion/Cursor";
@@ -107,6 +108,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           <>
             <SanityLive />
             <VisualEditing />
+            <PreviewTextFix />
           </>
         )}
       </body>

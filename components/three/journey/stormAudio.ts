@@ -38,13 +38,38 @@ export function createStormAudio() {
       return null;
     }
   };
-  const loop = (buffer: AudioBuffer | null, into: AudioNode, anywhere = true) => {
+  /**
+   * Folds the tail of a recording into its head with an equal-power crossfade, so that it
+   * loops with no seam (an mp3 also carries a few ms of silence at both ends, cut here).
+   */
+  const seamless = (buffer: AudioBuffer, fade = 2.5) => {
+    if (!ctx) return buffer;
+    const rate = buffer.sampleRate;
+    const trim = Math.floor(0.06 * rate);
+    const total = buffer.length - trim * 2;
+    const x = Math.min(Math.floor(fade * rate), Math.floor(total / 3));
+    if (total <= 0 || x <= 0) return buffer;
+    const out = ctx.createBuffer(buffer.numberOfChannels, total - x, rate);
+    for (let c = 0; c < buffer.numberOfChannels; c++) {
+      const src = buffer.getChannelData(c);
+      const dst = out.getChannelData(c);
+      for (let i = 0; i < dst.length; i++) dst[i] = src[trim + i];
+      const tail = trim + total - x;
+      for (let i = 0; i < x; i++) {
+        const a = (i / x) * Math.PI * 0.5;
+        dst[i] = src[trim + i] * Math.sin(a) + src[tail + i] * Math.cos(a);
+      }
+    }
+    return out;
+  };
+  /** Loops a recording. `at` (0..1) is where in the recording it starts. */
+  const loop = (buffer: AudioBuffer | null, into: AudioNode, at = 0, fade = 2.5) => {
     if (!ctx || !buffer) return;
     const src = ctx.createBufferSource();
-    src.buffer = buffer;
+    src.buffer = seamless(buffer, fade);
     src.loop = true;
     src.connect(into);
-    src.start(0, anywhere ? Math.random() * buffer.duration : 0);
+    src.start(0, at * src.buffer.duration);
   };
 
   const start = () => {
@@ -64,10 +89,11 @@ export function createStormAudio() {
     stormTone.frequency.value = 18000;
     stormGain.connect(stormTone).connect(master);
     musicGain.connect(master);
-    void load("storm").then((b) => stormGain && loop(b, stormGain));
-    // a second, heavier layer under the first; the two start at different points so the mix never repeats the same way
-    void load("storm-heavy").then((b) => stormGain && loop(b, stormGain));
-    void load("music").then((b) => musicGain && loop(b, musicGain, false));
+    // two layers of wind and rain, the second started half a loop later: where one comes
+    // round to its beginning the other is in mid-flow, so the turn of the loop is never heard
+    void load("storm").then((b) => stormGain && loop(b, stormGain, 0));
+    void load("storm-heavy").then((b) => stormGain && loop(b, stormGain, 0.5));
+    void load("music").then((b) => musicGain && loop(b, musicGain, 0, 4));
     for (let i = 0; i < THUNDERS; i++) void load(`thunder-${String(i + 1).padStart(2, "0")}`).then((b) => (thunders[i] = b));
     apply(0.6);
   };

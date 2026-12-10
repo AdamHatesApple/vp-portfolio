@@ -6,7 +6,7 @@
  * or played before the first press or key. The files live in /public/sounds/storm.
  */
 const DIR = "/sounds/storm";
-const THUNDERS = 10;
+const THUNDERS = 9;
 const KEY = "bttb-sound";
 
 type Level = { storm: number; outside: number; visible: boolean; gust: number };

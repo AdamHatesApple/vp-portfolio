@@ -50,7 +50,7 @@ export default function Footer({ settings }: { settings: Settings }) {
         <span>
           © {new Date().getFullYear()} {settings.siteTitle}
           {/* the way in for the site's editor (Sanity Studio) */}
-          <a href="/studio" className="ml-5 transition-colors hover:text-rubric">Admin</a>
+          <Link href="/studio" prefetch={false} className="ml-5 transition-colors hover:text-rubric">Admin</Link>
         </span>
         <span className="font-serif text-sm normal-case tracking-normal text-gold">Soli Deo Gloria</span>
       </div>

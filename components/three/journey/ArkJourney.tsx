@@ -6,6 +6,7 @@ import { finishShader, moteFragment, moteVertex } from "./shaders";
 import { createArarat } from "./ararat";
 import { OUTRO, STOPS, type StopId } from "./stops";
 import { createStorm } from "./storm";
+import type { StormAudio } from "./stormAudio";
 
 const MODEL_URL = "/models/ark.glb";
 
@@ -21,10 +22,13 @@ export default function ArkJourney({
   stops,
   progress,
   className,
+  audio,
 }: {
   stops: StopId[];
   progress: MutableRefObject<number>;
   className?: string;
+  /** the storm's sound, when the page has it */
+  audio?: MutableRefObject<StormAudio | null>;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const key = stops.join(",");
@@ -98,6 +102,7 @@ export default function ArkJourney({
         pixelRatio,
         hull: hullOutline.map((p) => p[1]),
         hullRange: [hullOutline[0][0], hullOutline[hullOutline.length - 1][0]],
+        onStrike: () => audio?.current?.strike(),
       });
       const waterHeight = storm.waterHeight;
       // the mountains of Ararat rise under the ark at the end (Gen 8:4)
@@ -426,7 +431,10 @@ export default function ArkJourney({
       // --- Pointer ----------------------------------------------------------
       const ndc = new THREE.Vector2();
       const look = new THREE.Vector2();
+      let gust = 0;
       const onMove = (e: PointerEvent) => {
+        // a fast sweep of the pointer is a gust: the wind is heard to rise with it
+        gust = Math.min(1, gust + Math.hypot(e.movementX, e.movementY) / 900);
         ndc.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
       };
       window.addEventListener("pointermove", onMove, { passive: true });
@@ -606,6 +614,9 @@ export default function ArkJourney({
         const trans = Math.sin(Math.PI * THREE.MathUtils.clamp(shown - i0, 0, 1)) * (last ? 1 : 0) * (shown > last ? 0 : 1);
         // in the cutaway the sea drops away so all three levels can be seen (a diagram, not physics)
         storm.update({ time, dt, storm: stormLevel, outside: 1 - interior, drop: cut * 30 + seaDrop, camera, arkMatrix: ark.matrixWorld, day, rainbow: THREE.MathUtils.smoothstep(land, 0.8, 1) * day });
+        gust *= Math.exp(-dt * 1.2);
+        const box = host.getBoundingClientRect();
+        audio?.current?.set({ storm: stormLevel * (1 - land), outside: 1 - interior, visible: box.bottom > 0 && box.top < window.innerHeight, gust });
         moteU.uTime.value = time;
         peopleU.uTime.value = time;
         doveU.uTime.value = time;
@@ -660,7 +671,7 @@ export default function ArkJourney({
       disposed = true;
       cleanup();
     };
-  }, [key, progress]);
+  }, [key, progress, audio]);
 
   return <div ref={hostRef} aria-hidden className={className} />;
 }

@@ -198,6 +198,8 @@ const rows = [
   ["seo", "metaChapterNtTitle", "{book} {chapter} · Greek New Testament", "신약 각 장의 브라우저 탭 제목"],
   ["seo", "metaChapterNtDescription", "{orig} {chapter} in the Byzantine Majority Text (Robinson-Pierpont 2018), with parsing and Strong's definitions for every word.", "신약 각 장의 검색 결과 설명"],
   ['common', 'skipToContent', 'Skip to content', '키보드 Tab을 처음 누르면 화면 왼쪽 위에 나오는 건너뛰기 링크'],
+  ['home', 'soundOn', 'Sound on', '방주 화면 오른쪽 아래 소리 버튼: 소리가 켜져 있을 때의 글 (누르면 꺼집니다)'],
+  ['home', 'soundOff', 'Sound off', '방주 화면 오른쪽 아래 소리 버튼: 소리가 꺼져 있을 때의 글 (누르면 켜집니다)'],
   ['home', 'heroScroll', 'Scroll', '첫 화면 아래 가운데의 작은 스크롤 표시'],
   ['common', 'logoDot', '.', '왼쪽 위 로고 글자 뒤의 금색 점'],
   ['common', 'footerCopyright', '© {year} {site}', '맨 아래 저작권 줄. {year}는 올해 연도, {site}는 사이트 이름이 들어가는 자리입니다'],

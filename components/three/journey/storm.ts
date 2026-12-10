@@ -568,7 +568,7 @@ export type StormFrame = {
 export function createStorm(
   THREE: Three,
   scene: import("three").Scene,
-  opts: { small: boolean; pixelRatio: number; hull: number[]; hullRange: [number, number] },
+  opts: { small: boolean; pixelRatio: number; hull: number[]; hullRange: [number, number]; onStrike?: () => void },
 ) {
   const waves = waveSet();
   const skyLow = new THREE.Color("#1a1d22");
@@ -837,6 +837,7 @@ export function createStorm(
   const strike = () => {
     const cam = lastCam;
     if (!cam) return;
+    opts.onStrike?.();
     clearBolt();
     // somewhere ahead of the camera, far out on the sea
     const fwd = new THREE.Vector3();

@@ -1,9 +1,10 @@
 "use client";
 
 import { motion, useMotionValueEvent, useScroll } from "motion/react";
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ArkJourneySectionData } from "../../sanity/lib/site";
 import ArkJourney from "../three/journey/ArkJourney";
+import { createStormAudio, type StormAudio } from "../three/journey/stormAudio";
 import { OUTRO, STOP_IDS, type StopId } from "../three/journey/stops";
 import Button from "../site/Button";
 import SplitReveal from "../motion/SplitReveal";
@@ -15,7 +16,7 @@ const ease = [0.16, 1, 0.3, 1] as const;
  * Scroll story through Noah's Ark. The 3D scene stays pinned while each
  * chapter scrolls past; the camera moves to that chapter's stop.
  */
-export default function ArkJourneySection({ data, notInText, counter }: { data: ArkJourneySectionData; notInText: string; counter: string }) {
+export default function ArkJourneySection({ data, notInText, counter, sound }: { data: ArkJourneySectionData; notInText: string; counter: string; sound: { on: string; off: string } }) {
   const chapters = (data.chapters || []).filter((c) => c?.title);
   const stops = chapters.map((c) => (STOP_IDS.includes(c.stop as StopId) ? (c.stop as StopId) : "sail"));
   const ref = useRef<HTMLElement>(null);
@@ -25,6 +26,20 @@ export default function ArkJourneySection({ data, notInText, counter }: { data: 
   const extra = finale ? OUTRO : 0;
   const span = Math.max(chapters.length - 1, 0) + extra;
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
+  // the storm is heard from the visitor's first press on; the button turns it off and on
+  const audio = useRef<StormAudio | null>(null);
+  const [muted, setMuted] = useState(false);
+  useEffect(() => {
+    const a = createStormAudio();
+    audio.current = a;
+    const off = a.onMuted(setMuted);
+    if (a.muted) queueMicrotask(() => setMuted(true)); // what the visitor chose last time
+    return () => {
+      off();
+      a.dispose();
+      audio.current = null;
+    };
+  }, []);
   const markRef = useRef<HTMLDivElement>(null);
   const shadeRef = useRef<HTMLDivElement>(null);
   // set straight on the elements (scroll-linked animations in Motion can be offloaded to
@@ -48,7 +63,7 @@ export default function ArkJourneySection({ data, notInText, counter }: { data: 
   return (
     <section ref={ref} data-tone="ink" className="relative" style={{ height: `${(chapters.length + extra) * 100}svh` }}>
       <div className="sticky top-0 h-[100svh] overflow-hidden bg-ink">
-        <ArkJourney stops={stops} progress={progress} className="absolute inset-0" />
+        <ArkJourney stops={stops} progress={progress} audio={audio} className="absolute inset-0" />
         {/* keeps the text column readable */}
         <div ref={shadeRef} className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(11,11,13,0.82)_0%,rgba(11,11,13,0.45)_38%,transparent_62%)] max-md:bg-[linear-gradient(0deg,rgba(11,11,13,0.9)_0%,rgba(11,11,13,0.5)_45%,transparent_70%)]" />
         {finale && (
@@ -66,6 +81,15 @@ export default function ArkJourneySection({ data, notInText, counter }: { data: 
           </div>
         )}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-ink to-transparent" />
+        <button
+          type="button"
+          aria-pressed={!muted}
+          onClick={() => audio.current?.setMuted(!muted)}
+          className="absolute bottom-6 right-6 z-10 flex items-center gap-2 text-[10px] uppercase tracking-[0.3em] text-paper/60 transition-colors hover:text-gold sm:right-10"
+        >
+          <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${muted ? "border border-current" : "bg-gold"}`} />
+          {muted ? sound.off : sound.on}
+        </button>
       </div>
 
       <div className="pointer-events-none absolute inset-0">

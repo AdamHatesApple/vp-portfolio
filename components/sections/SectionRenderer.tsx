@@ -40,7 +40,7 @@ export default async function SectionRenderer({ sections, settings }: { sections
           case "heroSection":
             return <HeroSection key={section._key} data={section} text={text} />;
           case "arkJourneySection":
-            return <ArkJourneySection key={section._key} data={section} notInText={text.notInText} counter={text.numArk} />;
+            return <ArkJourneySection key={section._key} data={section} notInText={text.notInText} counter={text.numArk} sound={{ on: text.soundOn, off: text.soundOff }} />;
           case "textSection":
             return <TextSection key={section._key} data={section} />;
           case "verseSection":

@@ -10,6 +10,7 @@ import siteSettings from './schemas/siteSettings'
 import siteText from './schemas/siteText'
 import templeJourney from './schemas/templeJourney'
 import dailyVerses from './schemas/dailyVerses'
+import FillStartingText from './components/studio/FillStartingText'
 import homePage from './schemas/homePage'
 import page from './schemas/page'
 import {link, verse} from './schemas/objects'
@@ -70,6 +71,9 @@ export default defineConfig({
   dataset: process.env.NEXT_PUBLIC_SANITY_DATASET!,
 
   basePath: '/studio',
+
+  // writes the site's starting wording into drafts, so every text can be clicked in Preview
+  studio: {components: {layout: FillStartingText}},
 
   plugins: [
     // "Preview": the site itself beside the form. Click a text or image on the page to open

@@ -10,7 +10,7 @@ const CLICK_TO_EDIT = new Set([
   'title', 'subtitle', 'eyebrow', 'heading', 'label', 'body', 'text', 'intro', 'lead', 'description',
   'summary', 'excerpt', 'quote', 'caption', 'note', 'tagline', 'footerNote', 'siteTitle', 'finaleTitle',
   'finaleText', 'reference', 'overview', 'contribution', 'approach', 'role', 'format', 'pipeline',
-  'boardCaption', 'boardLabel',
+  'boardCaption', 'boardLabel', 'kicker', 'buttonLabel', 'tags',
 ])
 
 // Documents that hold nothing but wording: every field is click-to-edit
@@ -24,7 +24,8 @@ export const client = createClient({
   stega: {
     studioUrl: '/studio',
     filter: (props) => {
-      const last = props.sourcePath.at(-1)
+      // the field's own name: the last name in the path (a list of plain words ends in a position)
+      const last = props.sourcePath.findLast((part) => typeof part === 'string')
       if (typeof last !== 'string' || last === 'stop' || last === 'ref') return false
       const wholeDoc = TEXT_DOCUMENTS.has(props.sourceDocument._type)
       return (wholeDoc || CLICK_TO_EDIT.has(last)) && props.filterDefault(props)

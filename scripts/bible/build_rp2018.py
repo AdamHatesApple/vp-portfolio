@@ -12,7 +12,7 @@ Sources (cloned outside the repo, read only):
 
 Usage:
   python3 scripts/bible/build_rp2018.py /tmp/byz/src /tmp/strongs/src /tmp/dodson
-Writes data/bible/rp2018/<BOOK>.json and data/bible/strongs-greek.json.
+Writes data/bible/rp2018/<BOOK>.json (the lexicon: build_strongs_greek.py).
 """
 import csv, json, os, re, sys, xml.etree.ElementTree as ET
 
@@ -48,45 +48,6 @@ for b in BOOKS:
     json.dump(data, open(os.path.join(OUT, "rp2018", b + ".json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
     print(b, len(chapters), "chapters")
 
-# Strong's dictionary: only the entries the text uses
-root = ET.parse(os.path.join(STR, "greek/StrongsGreekDictionaryXML_1.4/strongsgreek.xml")).getroot()
-def flat(el):
-    if el is None:
-        return ""
-    out = el.text or ""
-    for c in el:
-        if c.tag == "greek":
-            out += c.get("unicode", "")
-        elif c.tag == "strongsref":
-            out += ("G" if c.get("language") == "GREEK" else "H") + str(int(c.get("strongs")))
-        elif c.tag == "latin":
-            out += (c.text or "")
-        elif c.tag == "pronunciation":
-            out += c.get("strongs", "")
-        out += c.tail or ""
-    return re.sub(r"\s+", " ", out).strip()
-dodson = {}
-for row in csv.reader(open(os.path.join(DOD, "dodson.csv"), encoding="utf-8"), delimiter="\t"):
-    if row and row[0].isdigit():
-        dodson[int(row[0])] = (row[3].strip(), row[4].strip())
-lex = {}
-for e in root.iter("entry"):
-    n = int(e.get("strongs"))
-    if n not in used:
-        continue
-    g = e.find("greek")
-    p = e.find("pronunciation")
-    lex[n] = {
-        "lemma": g.get("unicode") if g is not None else "",
-        "translit": g.get("translit") if g is not None else "",
-        "pron": p.get("strongs") if p is not None else "",
-        "def": flat(e.find("strongs_def")),
-        "deriv": flat(e.find("strongs_derivation")),
-        "kjv": re.sub(r"^:--", "", flat(e.find("kjv_def"))).rstrip("."),
-        "brief": dodson.get(n, ("", ""))[0],
-        "full": dodson.get(n, ("", ""))[1],
-    }
-json.dump(lex, open(os.path.join(OUT, "strongs-greek.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
-print("strongs", len(lex), "of", len(used), "missing:", sorted(used - set(lex))[:20])
+# The Strong's Greek dictionary is built by build_strongs_greek.py.
 json.dump(sorted(codes), open("/tmp/rp-codes.json", "w"))
 print("codes", len(codes))

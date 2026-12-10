@@ -149,6 +149,7 @@ const rows = [
   ["reader", "readerBttbNote", "BTTB note · 해설", "BTTB 해설 칸의 작은 제목"],
   ["reader", "readerStrong", "Strong", "Strong 사전 뜻 앞의 작은 글"],
   ["reader", "readerKjv", "KJV", "KJV 번역어 앞의 작은 글"],
+  ["reader", "readerLookupError", "This entry could not be loaded. Please try again. · 사전을 불러오지 못했어요. 다시 눌러 주세요.", "풀이 안의 Strong 번호(H4872 같은)를 눌렀는데 사전을 못 불러왔을 때"],
   ["reader", "readerCountOne", "{n} time in this chapter · 이 장에서 {n}번", "그 단어가 이 장에 한 번 나올 때. {n} 자리에 숫자가 들어갑니다"],
   ["reader", "readerCountMany", "{n} times in this chapter · 이 장에서 {n}번", "그 단어가 이 장에 여러 번 나올 때. {n} 자리에 숫자가 들어갑니다"],
   ["reader", "readerDistOt", "Hebrew Bible · 구약 분포", "구약 단어 분포 그래프의 제목"],

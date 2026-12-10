@@ -1,13 +1,12 @@
 /**
- * The sound of the storm: wind and rain that follow the scene, a crack with every
- * lightning strike, and one of ten thunders after it, never the same one twice in a row.
+ * The sound of the storm: a typhoon of wind and rain with a slow, heavy score under it,
+ * and with every lightning strike one of ten thunders, never the same one twice in a row.
  *
  * Browsers keep a page silent until the visitor presses something, so nothing is loaded
  * or played before the first press or key. The files live in /public/sounds/storm.
  */
 const DIR = "/sounds/storm";
 const THUNDERS = 10;
-const CRACKS = 3;
 const KEY = "bttb-sound";
 
 type Level = { storm: number; outside: number; visible: boolean; gust: number };
@@ -15,12 +14,10 @@ type Level = { storm: number; outside: number; visible: boolean; gust: number };
 export function createStormAudio() {
   let ctx: AudioContext | null = null;
   let master: GainNode | null = null;
-  let windGain: GainNode | null = null;
-  let rainGain: GainNode | null = null;
-  let rainTone: BiquadFilterNode | null = null;
-  let windTone: BiquadFilterNode | null = null;
+  let stormGain: GainNode | null = null;
+  let musicGain: GainNode | null = null;
+  let stormTone: BiquadFilterNode | null = null;
   const thunders: (AudioBuffer | null)[] = [];
-  const cracks: (AudioBuffer | null)[] = [];
   let bag: number[] = [];
   let lastThunder = -1;
   let muted = false;
@@ -41,13 +38,13 @@ export function createStormAudio() {
       return null;
     }
   };
-  const loop = (buffer: AudioBuffer | null, into: AudioNode) => {
+  const loop = (buffer: AudioBuffer | null, into: AudioNode, anywhere = true) => {
     if (!ctx || !buffer) return;
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     src.loop = true;
     src.connect(into);
-    src.start(0, Math.random() * buffer.duration);
+    src.start(0, anywhere ? Math.random() * buffer.duration : 0);
   };
 
   const start = () => {
@@ -59,18 +56,16 @@ export function createStormAudio() {
     master.gain.value = 0;
     const limit = ctx.createDynamicsCompressor(); // thunder over full rain must not clip
     master.connect(limit).connect(ctx.destination);
-    windGain = ctx.createGain();
-    rainGain = ctx.createGain();
-    windGain.gain.value = rainGain.gain.value = 0;
-    rainTone = ctx.createBiquadFilter();
-    windTone = ctx.createBiquadFilter();
-    rainTone.type = windTone.type = "lowpass";
-    rainTone.frequency.value = windTone.frequency.value = 18000;
-    rainGain.connect(rainTone).connect(master);
-    windGain.connect(windTone).connect(master);
-    void load("rain").then((b) => rainGain && loop(b, rainGain));
-    void load("wind").then((b) => windGain && loop(b, windGain));
-    for (let i = 0; i < CRACKS; i++) void load(`lightning-${String(i + 1).padStart(2, "0")}`).then((b) => (cracks[i] = b));
+    stormGain = ctx.createGain();
+    musicGain = ctx.createGain();
+    stormGain.gain.value = musicGain.gain.value = 0;
+    stormTone = ctx.createBiquadFilter();
+    stormTone.type = "lowpass";
+    stormTone.frequency.value = 18000;
+    stormGain.connect(stormTone).connect(master);
+    musicGain.connect(master);
+    void load("storm").then((b) => stormGain && loop(b, stormGain));
+    void load("music").then((b) => musicGain && loop(b, musicGain, false));
     for (let i = 0; i < THUNDERS; i++) void load(`thunder-${String(i + 1).padStart(2, "0")}`).then((b) => (thunders[i] = b));
     apply(0.6);
   };
@@ -88,15 +83,15 @@ export function createStormAudio() {
   document.addEventListener("visibilitychange", onHide);
 
   const apply = (ease = 0.25) => {
-    if (!ctx || !master || !windGain || !rainGain || !rainTone || !windTone) return;
+    if (!ctx || !master || !stormGain || !musicGain || !stormTone) return;
     const t = ctx.currentTime;
     const { storm, outside, visible, gust } = level;
     master.gain.setTargetAtTime(muted || !visible ? 0 : 1, t, ease);
     // inside the ark the storm is heard through the timber: quieter and dull
-    rainGain.gain.setTargetAtTime(storm * (0.18 + 0.72 * outside), t, ease);
-    windGain.gain.setTargetAtTime(storm * (0.08 + 0.55 * outside) * (0.7 + 0.6 * gust), t, ease);
-    rainTone.frequency.setTargetAtTime(500 + 17500 * outside * outside, t, ease);
-    windTone.frequency.setTargetAtTime(350 + 17500 * outside * outside, t, ease);
+    stormGain.gain.setTargetAtTime(storm * (0.16 + 0.74 * outside) * (0.85 + 0.3 * gust), t, ease);
+    stormTone.frequency.setTargetAtTime(450 + 17500 * outside * outside, t, ease);
+    // the score stays under the storm, and stays on quietly inside the ark
+    musicGain.gain.setTargetAtTime(0.5 * (0.35 + 0.65 * storm), t, ease * 4);
   };
 
   const play = (buffer: AudioBuffer | null | undefined, delay: number, gain: number) => {
@@ -135,13 +130,11 @@ export function createStormAudio() {
       level = next;
       apply();
     },
-    /** A lightning strike: the crack at once, the thunder a moment later (light is faster than sound). */
+    /** A lightning strike: its thunder comes a moment after the flash (light is faster than sound). */
     strike() {
       if (!ctx || muted || !level.visible) return;
       const loud = (0.35 + 0.65 * level.outside) * Math.max(level.storm, 0.35);
-      const ready = cracks.filter(Boolean);
-      play(ready[Math.floor(Math.random() * ready.length)], 0, 0.8 * loud);
-      play(nextThunder(), 0.25 + Math.random() * 1.1, loud);
+      play(nextThunder(), 0.15 + Math.random() * 0.9, loud);
     },
     get muted() {
       return muted;

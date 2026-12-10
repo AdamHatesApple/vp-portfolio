@@ -98,30 +98,6 @@ export default function ArkJourneySection({ data, notInText, counter, sound }: {
           </div>
         )}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-ink to-transparent" />
-        <button
-          type="button"
-          aria-pressed={playing}
-          // the same press also wakes the sound (a listener on the window), so note the state before it does
-          onPointerDown={() => (wasPlaying.current = playing)}
-          onKeyDown={() => (wasPlaying.current = playing)}
-          onClick={() => audio.current?.setMuted(wasPlaying.current)}
-          className={`absolute bottom-8 right-6 z-20 flex items-center gap-3 rounded-full border px-5 py-3 text-[11px] uppercase tracking-[0.28em] backdrop-blur-sm transition-colors sm:right-10 sm:text-xs ${
-            playing ? "border-gold/60 bg-ink/40 text-paper hover:border-gold" : "border-paper/40 bg-ink/40 text-paper/80 hover:border-gold hover:text-paper"
-          }`}
-        >
-          <svg aria-hidden viewBox="0 0 24 24" className={`h-4 w-4 ${playing ? "text-gold" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" />
-            {playing ? (
-              <>
-                <path d="M15.5 9a4.2 4.2 0 0 1 0 6" />
-                <path d="M18 6.5a7.8 7.8 0 0 1 0 11" />
-              </>
-            ) : (
-              <path d="M16 9.5l5 5m0-5l-5 5" />
-            )}
-          </svg>
-          {playing ? sound.on : sound.off}
-        </button>
       </div>
 
       <div className="pointer-events-none absolute inset-0">
@@ -186,6 +162,35 @@ export default function ArkJourneySection({ data, notInText, counter, sound }: {
             </motion.div>
           </article>
         ))}
+      </div>
+      {/* the sound button rides above the text, so words passing under it never take the press */}
+      <div className="pointer-events-none absolute inset-0 z-30">
+        <div className="sticky top-0 h-[100svh]">
+            <button
+              type="button"
+              aria-pressed={playing}
+              // the same press also wakes the sound (a listener on the window), so note the state before it does
+              onPointerDown={() => (wasPlaying.current = playing)}
+              onKeyDown={() => (wasPlaying.current = playing)}
+              onClick={() => audio.current?.setMuted(wasPlaying.current)}
+              className={`pointer-events-auto absolute bottom-8 right-6 flex items-center gap-3 rounded-full border px-5 py-3 text-[11px] uppercase tracking-[0.28em] backdrop-blur-sm transition-colors sm:right-10 sm:text-xs ${
+                playing ? "border-gold/60 bg-ink/40 text-paper hover:border-gold" : "border-paper/40 bg-ink/40 text-paper/80 hover:border-gold hover:text-paper"
+              }`}
+            >
+              <svg aria-hidden viewBox="0 0 24 24" className={`h-4 w-4 ${playing ? "text-gold" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" />
+                {playing ? (
+                  <>
+                    <path d="M15.5 9a4.2 4.2 0 0 1 0 6" />
+                    <path d="M18 6.5a7.8 7.8 0 0 1 0 11" />
+                  </>
+                ) : (
+                  <path d="M16 9.5l5 5m0-5l-5 5" />
+                )}
+              </svg>
+              {playing ? sound.on : sound.off}
+            </button>
+        </div>
       </div>
     </section>
   );

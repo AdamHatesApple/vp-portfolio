@@ -102,9 +102,9 @@ export default function BibleToday() {
       const boxW = halfW * 2 * (narrow ? 0.86 : 0.72);
       const cy = narrow ? halfH * 0.36 : halfH * 0.3;
       const targetsFor = (i: number) => {
-        const lines = wrap(DAILY[i].greek, narrow ? 14 : 26);
+        const lines = wrap(DAILY[i].orig, narrow ? 14 : 26);
         const boxH = Math.min(lines.length * (narrow ? 0.95 : 0.85), narrow ? 2.6 : 1.9);
-        const single = lines.length === 1 && DAILY[i].greek.length < 14;
+        const single = lines.length === 1 && DAILY[i].orig.length < 14;
         return sampleText(lines, family, N, boxW * (single ? 0.9 : 1), boxH * (single ? 1.5 : 1), cy, rand);
       };
       const geometry = new THREE.BufferGeometry();
@@ -271,8 +271,8 @@ export default function BibleToday() {
         <div className={`mx-auto max-w-2xl transition-all duration-700 ${v ? "opacity-100" : "translate-y-3 opacity-0"}`}>
           {v && (
             <>
-              <h1 lang="grc" className="sr-only">
-                {v.greek}
+              <h1 lang={v.lang} className="sr-only">
+                {v.orig}
               </h1>
               <p key={`k${shown}`} className="animate-[fadeUp_0.9s_ease_both] font-serif text-xl italic leading-snug text-paper sm:text-2xl">
                 {v.kjv}

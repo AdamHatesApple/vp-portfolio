@@ -3,12 +3,15 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { DAILY, todayIndex } from "./daily";
+import type { SiteText } from "../../sanity/siteTextFields";
 
 /**
  * The /bible opening: a sea made of the letters of Exodus 14:21–22, Hebrew on the left
  * and Greek on the right. It rolls in swells; the pointer sends waves through it. Press
  * (or tap) and the sea divides into two walls of letters, Hebrew and Greek, with dry
- * ground between them (Ex 14:22), and the day's verse appears at the end of the path.
+ * ground between them (Ex 14:22). The heading's letters, rimmed in gold, go down into the
+ * sea as it divides, Hebrew into the Hebrew side and Greek into the Greek; then the letters
+ * of the day's verse rise out of the side of their own language and write it in the middle.
  */
 
 // Exodus 14:21–22 (WLC), consonants only so each letter reads at small size
@@ -34,6 +37,32 @@ const CELL = 96;
 const RIPPLES = 8;
 const TRAIL = 48; // remembered segments of the pointer's path (one per 0.1 s at most)
 
+// the heading on the first screen, the words of Exodus 14:21 the sea is named for
+const TITLE_HE = "וַיִּבָּקְעוּ הַמָּיִם".normalize("NFC");
+const TITLE_GR = "καὶ ἐσχίσθη τὸ ὕδωρ".normalize("NFC");
+
+// the heading and today's verse are written with their own letters (vowel points,
+// breathings and accents and all), which live in the sea when they are not standing
+const VGRID = 10;
+const VCELL = 192;
+const VFILL = 0.55; // font size as a share of the cell, leaving room for accents and descenders
+const VDEPTH = 8; // how far in front of the eye the verse stands
+
+// the gold rim of the heading when the page has to show it as plain text
+const RIM = { WebkitTextStroke: "0.6px #d9a441", paintOrder: "stroke fill" } as const;
+
+/** split into letters as a reader sees them (a base letter with its accents is one) */
+function graphemes(text: string) {
+  const out: { g: string; at: number }[] = [];
+  let at = 0;
+  for (const ch of Array.from(text)) {
+    if (/\p{M}/u.test(ch) && out.length) out[out.length - 1].g += ch;
+    else out.push({ g: ch, at });
+    at += ch.length;
+  }
+  return out;
+}
+
 const vertexShader = /* glsl */ `
   attribute vec2 aBase;
   attribute float aGlyphHe;
@@ -55,6 +84,10 @@ const vertexShader = /* glsl */ `
   uniform float uSeaReact;         // 1 while the sea is whole, 0 once it has divided
   uniform float uFocus;            // distance the lens is focused at
   uniform float uPixelRatio;
+  uniform vec4 uVerseBox;          // where the verse stands on screen: centre x, y, half width, half height
+  uniform float uForm;             // 0 the verse is in the sea, 1 it stands written
+  uniform vec4 uTitleBox;          // the same for the heading
+  uniform float uTitleDim;
   varying float vGlyph;
   varying float vAlpha;
   varying vec3 vColor;
@@ -202,6 +235,11 @@ const vertexShader = /* glsl */ `
     vColor = mix(vColor, vec3(1.0, 0.86, 0.6), scatter * 0.55); // letters catch gold light as they fly
     vAlpha *= 1.0 - scatter * 0.15;
     vAlpha *= (1.0 - vBlur * 0.5) * exp(-max(depth - 25.0, 0.0) * 0.012); // soft focus, then haze
+    // the sea grows quiet behind the verse so it can be read
+    vec2 vb = abs(gl_Position.xy / gl_Position.w - uVerseBox.xy) / max(uVerseBox.zw, vec2(1e-3));
+    vAlpha *= 1.0 - 0.82 * uForm * (1.0 - smoothstep(0.9, 1.7, max(vb.x, vb.y)));
+    vec2 tb = abs(gl_Position.xy / gl_Position.w - uTitleBox.xy) / max(uTitleBox.zw, vec2(1e-3));
+    vAlpha *= 1.0 - 0.7 * uTitleDim * (1.0 - smoothstep(0.9, 1.8, max(tb.x, tb.y)));
   }
 `;
 
@@ -227,6 +265,127 @@ const fragmentShader = /* glsl */ `
   }
 `;
 
+// the written letters: the heading and today's verse. Each has a home in the sea, on the
+// side of its own language (Hebrew left of the division, Greek right), and a place in
+// its line on the screen. The heading stands at first and goes down into the sea when
+// it divides; the verse rises out of the sea and stands in the middle.
+const verseVertex = /* glsl */ `
+  attribute vec2 aBase;     // home in the sea: x is measured from the line of division
+  attribute vec2 aTarget;   // place in the written line, in normalised screen coordinates
+  attribute float aGlyph;
+  attribute float aSeed;
+  attribute float aOrder;   // 0 first letter of its line … 1 last
+  attribute float aKind;    // 0 heading, 1 today's verse
+  attribute float aSize;    // size when written, in device pixels
+  uniform float uTime;
+  uniform float uCx;
+  uniform float uW;
+  uniform float uH;
+  uniform float uFront;
+  uniform float uForm;
+  uniform float uTitle;
+  uniform float uTan;
+  uniform float uAspect;
+  uniform float uPixelRatio;
+  varying float vGlyph;
+  varying vec3 vFill;
+  varying vec3 vRim;
+
+  float wave(vec2 p, float t) {
+    return 0.3 * sin(p.y * 0.12 + t * 0.55 + sin(p.x * 0.04 + t * 0.1) * 1.4)
+         + 0.14 * sin(p.x * 0.21 + t * 0.7 + p.y * 0.15)
+         + 0.07 * sin(p.y * 0.37 - t * 0.85 + p.x * 0.08)
+         + 0.025 * sin((p.x + p.y) * 0.9 + t * 1.3);
+  }
+
+  void main() {
+    vec2 b = vec2(uCx + aBase.x, aBase.y);
+    float y = wave(b, uTime);
+    float x = b.x;
+    float open = smoothstep(uFront - 6.0, uFront + 6.0, b.y) * uW;
+    float a = abs(aBase.x);
+    float s = sign(aBase.x);
+    float wall = 0.0;
+    if (open > 0.01 && a < open) {
+      float k0 = 1.0 - a / open;
+      x = uCx + s * (open + k0 * open * 0.22);
+      wall = pow(k0, 0.75);
+      y = wall * uH * (open / max(uW, 0.01)) + wave(b, uTime) * 0.2 + aSeed * 0.4 * wall;
+    } else if (open > 0.01) {
+      y += uH * 0.12 * smoothstep(open * 2.4, open, a) * (open / max(uW, 0.01));
+    }
+    vec4 mv = modelViewMatrix * vec4(x, y, b.y, 1.0);
+    mv.z = min(mv.z, -1.5);
+
+    // one letter after another, in reading order
+    float f = mix(uTitle, uForm, aKind);
+    float k = clamp(f * 1.7 - aOrder * 0.7, 0.0, 1.0);
+    k = k * k * k * (k * (k * 6.0 - 15.0) + 10.0);
+    vec3 tgt = vec3(aTarget.x * uTan * uAspect * ${VDEPTH}.0, aTarget.y * uTan * ${VDEPTH}.0, -${VDEPTH}.0);
+    vec3 p = mix(mv.xyz, tgt, k);
+    // they travel in an arc, each a little differently, and settle without a jolt
+    float arc = sin(k * 3.14159);
+    p.y += arc * (0.9 + aSeed * 1.1);
+    p.x += arc * (aSeed - 0.5) * 2.4;
+    p.z += arc * (fract(aSeed * 7.7) - 0.3) * 1.5;
+    gl_Position = projectionMatrix * vec4(p, 1.0);
+
+    float seaSize = (26.0 + aSeed * 8.0) * uPixelRatio * (1.0 / -mv.z) * 9.0 * 1.2;
+    gl_PointSize = mix(seaSize, aSize, k);
+
+    float far = smoothstep(-150.0, -40.0, b.y);
+    vec3 sea = mix(vec3(0.12, 0.34, 0.42), vec3(0.86, 0.95, 1.0), max(clamp(y * 0.3, 0.0, 1.0), wall * 0.85))
+      * mix(0.15, 1.0, far) * (0.55 + 0.45 * aSeed) * exp(-max(-mv.z - 25.0, 0.0) * 0.012);
+    vec3 gold = vec3(1.0, 0.76, 0.4) * 0.82;
+    // the heading: ivory letters with a rim of gold. the verse: gold through and through
+    // (linear light: the bloom and the screen's curve lift these a good deal)
+    vec3 fill = mix(vec3(0.44, 0.4, 0.31), gold, aKind);
+    vec3 rim = vec3(1.0, 0.4, 0.05) * 1.1 * (1.0 - aKind);
+    float lit = smoothstep(0.0, 0.35, k);
+    vFill = mix(sea, fill * (1.0 + arc * 0.6), lit);
+    vRim = rim * (1.0 + arc * 0.6) * lit;
+    vGlyph = aGlyph;
+  }
+`;
+const verseFragment = /* glsl */ `
+  uniform sampler2D uAtlas;
+  varying float vGlyph;
+  varying vec3 vFill;
+  varying vec3 vRim;
+  void main() {
+    float g = floor(vGlyph + 0.5);
+    vec2 cell = vec2(mod(g, ${VGRID}.0), floor(g / ${VGRID}.0));
+    // red: the letter itself · green: a line drawn round its outline
+    vec4 t = texture2D(uAtlas, (cell + clamp(gl_PointCoord, 0.01, 0.99)) / ${VGRID}.0);
+    float rim = t.g * (1.0 - t.r);
+    if (max(t.r, rim) < 0.02) discard;
+    gl_FragColor = vec4(vFill * t.r + vRim * rim, 1.0);
+  }
+`;
+
+function buildVerseAtlas(glyphs: string[], hebrew: string, greek: string) {
+  const c = document.createElement("canvas");
+  c.width = c.height = VGRID * VCELL;
+  const ctx = c.getContext("2d")!;
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.globalCompositeOperation = "lighter";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
+  ctx.lineJoin = "round";
+  ctx.lineWidth = VCELL * 0.026;
+  ctx.strokeStyle = "#0f0";
+  ctx.fillStyle = "#f00";
+  glyphs.slice(0, VGRID * VGRID).forEach((g, i) => {
+    ctx.font = `${VCELL * VFILL}px ${/[֐-׿]/.test(g) ? hebrew : greek}`;
+    const x = (i % VGRID) * VCELL + VCELL / 2;
+    const y = Math.floor(i / VGRID) * VCELL + VCELL * 0.66;
+    ctx.strokeText(g, x, y);
+    ctx.fillText(g, x, y);
+  });
+  return c;
+}
+
 // the dry ground between the walls, and the light at the end of the path
 const groundVertex = /* glsl */ `
   varying vec2 vP;
@@ -237,13 +396,15 @@ const groundFragment = /* glsl */ `
   uniform float uW;
   uniform float uFront;
   uniform float uTime;
+  uniform float uForm;
   varying vec2 vP;
   void main() {
     float open = smoothstep(uFront - 6.0, uFront + 6.0, vP.y) * uW;
     float inside = smoothstep(open, open * 0.6, abs(vP.x - uCx)) * step(0.01, open);
     float far = smoothstep(10.0, -140.0, vP.y);
     vec3 sand = vec3(0.32, 0.25, 0.17) * (0.5 + 0.5 * far);
-    vec3 light = vec3(1.0, 0.82, 0.5) * pow(far, 3.0) * 1.6;
+    // the light at the end of the way dims while the verse stands in front of it
+    vec3 light = vec3(1.0, 0.82, 0.5) * pow(far, 3.0) * 1.6 * (1.0 - 0.8 * uForm);
     float ripple = 0.08 * sin(vP.y * 2.0 + sin(vP.x * 3.0));
     vec3 c = (sand + light) * (0.85 + ripple);
     gl_FragColor = vec4(c * inside, inside);
@@ -264,13 +425,28 @@ function buildAtlas(hebrew: string, greek: string) {
   return c;
 }
 
-export default function SeaHero() {
+export type VerseWording = { ref: string; refKo?: string | null; kjv?: string | null; ko?: string | null };
+
+export default function SeaHero({ text, verses }: { text: SiteText; verses: VerseWording[] }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [opened, setOpened] = useState(false);
   const [idx, setIdx] = useState<number | null>(null);
+  const [drawn, setDrawn] = useState(false); // the verse is being written by the sea's letters
+  const [titleDrawn, setTitleDrawn] = useState(false); // and so is the heading
   const openRef = useRef(false);
+  const verseRef = useRef<HTMLParagraphElement>(null);
+  const heRef = useRef<HTMLParagraphElement>(null);
+  const grRef = useRef<HTMLParagraphElement>(null);
+  const resetRef = useRef<() => void>(() => {});
 
   useEffect(() => setIdx(todayIndex()), []);
+  // the buttons under the verse take presses only once they can be seen, so the press that
+  // divides the sea can never land on one of them
+  const [live, setLive] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setLive(opened), opened ? 4300 : 0);
+    return () => clearTimeout(t);
+  }, [opened]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -289,8 +465,13 @@ export default function SeaHero() {
       const css = getComputedStyle(document.body);
       const family = css.getPropertyValue("--font-hebrew").trim() || "serif";
       const greekFamily = css.getPropertyValue("--font-greek-serif").trim() || "serif";
+      const today = DAILY[todayIndex()];
+      const verse = today.orig.normalize("NFC");
       try {
-        await Promise.all([document.fonts.load(`70px ${family}`, "אבג"), document.fonts.load(`70px ${greekFamily}`, "ΑΒΓ")]);
+        await Promise.all([
+          document.fonts.load(`70px ${family}`, "אבג" + TITLE_HE + (today.lang === "hbo" ? verse : "")),
+          document.fonts.load(`70px ${greekFamily}`, "ΑΒΓ" + TITLE_GR + (today.lang === "grc" ? verse : "")),
+        ]);
       } catch {
         /* fall back */
       }
@@ -365,6 +546,10 @@ export default function SeaHero() {
         uPtrOn: { value: 0 },
         uPixelRatio: { value: pixelRatio },
         uAtlas: { value: atlas },
+        uVerseBox: { value: new THREE.Vector4(0, 0, 0.001, 0.001) },
+        uForm: { value: 0 },
+        uTitleBox: { value: new THREE.Vector4(0, 0, 0.001, 0.001) },
+        uTitleDim: { value: 0 },
       };
       const points = new THREE.Points(
         geometry,
@@ -372,12 +557,134 @@ export default function SeaHero() {
       );
       scene.add(points);
 
-      const groundU = { uCx: u.uCx, uW: u.uW, uFront: u.uFront, uTime: u.uTime };
+      const groundU = { uCx: u.uCx, uW: u.uW, uFront: u.uFront, uTime: u.uTime, uForm: u.uForm };
       const ground = new THREE.Mesh(
         new THREE.PlaneGeometry(120, 170, 1, 1).rotateX(-Math.PI / 2).translate(0, -0.9, -70),
         new THREE.ShaderMaterial({ vertexShader: groundVertex, fragmentShader: groundFragment, uniforms: groundU, transparent: true, depthWrite: false }),
       );
       scene.add(ground);
+
+      // the written letters: the heading (Hebrew and Greek) and today's verse
+      const lines = [
+        { text: TITLE_HE, kind: 0, side: -1, el: () => heRef.current },
+        { text: TITLE_GR, kind: 0, side: 1, el: () => grRef.current },
+        // the verse comes out of the sea of its own language
+        { text: verse, kind: 1, side: today.lang === "hbo" ? -1 : 1, el: () => verseRef.current as HTMLElement | null },
+      ];
+      const letters = lines.flatMap((line, li) => {
+        const ls = graphemes(line.text).filter((l) => /\S/.test(l.g));
+        return ls.map((l, i) => ({ ...l, li, order: ls.length > 1 ? i / (ls.length - 1) : 0 }));
+      });
+      const vGlyphs = Array.from(new Set(letters.map((l) => l.g)));
+      const VN = letters.length;
+      const vBase = new Float32Array(VN * 2);
+      const vTarget = new Float32Array(VN * 2);
+      const vGlyph = new Float32Array(VN);
+      const vSeed = new Float32Array(VN);
+      const vOrder = new Float32Array(VN);
+      const vKind = new Float32Array(VN);
+      const vSize = new Float32Array(VN).fill(60);
+      letters.forEach((l, i) => {
+        // scattered through the near water, Hebrew to the left of the division, Greek to the right
+        vBase[i * 2] = lines[l.li].side * ((small ? 1.5 : 2.5) + Math.random() * (small ? 7 : 12));
+        vBase[i * 2 + 1] = -3 - Math.random() * 26;
+        vGlyph[i] = vGlyphs.indexOf(l.g);
+        vSeed[i] = Math.random();
+        vOrder[i] = l.order;
+        vKind[i] = lines[l.li].kind;
+      });
+      const verseGeo = new THREE.BufferGeometry();
+      verseGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(VN * 3), 3));
+      verseGeo.setAttribute("aBase", new THREE.BufferAttribute(vBase, 2));
+      const targetAttr = new THREE.BufferAttribute(vTarget, 2);
+      verseGeo.setAttribute("aTarget", targetAttr);
+      verseGeo.setAttribute("aGlyph", new THREE.BufferAttribute(vGlyph, 1));
+      verseGeo.setAttribute("aSeed", new THREE.BufferAttribute(vSeed, 1));
+      verseGeo.setAttribute("aOrder", new THREE.BufferAttribute(vOrder, 1));
+      verseGeo.setAttribute("aKind", new THREE.BufferAttribute(vKind, 1));
+      const sizeAttr = new THREE.BufferAttribute(vSize, 1);
+      verseGeo.setAttribute("aSize", sizeAttr);
+      verseGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, -20), 200);
+      const verseAtlas = new THREE.CanvasTexture(buildVerseAtlas(vGlyphs, family, greekFamily));
+      verseAtlas.flipY = false;
+      const vu = {
+        uTime: u.uTime,
+        uCx: u.uCx,
+        uW: u.uW,
+        uH: u.uH,
+        uFront: u.uFront,
+        uForm: u.uForm,
+        uTitle: { value: 0 },
+        uTan: { value: 1 },
+        uAspect: u.uAspect,
+        uPixelRatio: u.uPixelRatio,
+        uAtlas: { value: verseAtlas },
+      };
+      const versePoints = new THREE.Points(
+        verseGeo,
+        new THREE.ShaderMaterial({ vertexShader: verseVertex, fragmentShader: verseFragment, uniforms: vu, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending }),
+      );
+      versePoints.renderOrder = 2;
+      scene.add(versePoints);
+      // each letter's place is read from the page's own (unseen) line of text, so the words
+      // wrap and scale exactly as the browser would set them
+      const laid = lines.map(() => false);
+      let laidOut = false; // the verse
+      let titleLaid = false;
+      let titleGoal = 0;
+      let titleAt = Infinity; // when the heading comes back out of the sea
+      const layout = () => {
+        const r = host.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2) return;
+        const range = document.createRange();
+        const boxes = lines.map(() => [1e9, -1e9, 1e9, -1e9]);
+        lines.forEach((line, li) => {
+          const el = line.el();
+          const node = el?.firstChild;
+          if (!el || !node || node.nodeType !== Node.TEXT_NODE || node.textContent !== line.text) return;
+          const size = (parseFloat(getComputedStyle(el).fontSize) * pixelRatio) / VFILL;
+          const bx = boxes[li];
+          letters.forEach((l, i) => {
+            if (l.li !== li) return;
+            range.setStart(node, l.at);
+            range.setEnd(node, l.at + l.g.length);
+            const c = range.getBoundingClientRect();
+            const cx = c.left + c.width / 2 - r.left;
+            const cy = c.top + c.height / 2 - r.top;
+            vTarget[i * 2] = (cx / r.width) * 2 - 1;
+            vTarget[i * 2 + 1] = -((cy / r.height) * 2 - 1);
+            vSize[i] = size;
+            bx[0] = Math.min(bx[0], c.left - r.left);
+            bx[1] = Math.max(bx[1], c.right - r.left);
+            bx[2] = Math.min(bx[2], c.top - r.top);
+            bx[3] = Math.max(bx[3], c.bottom - r.top);
+          });
+          laid[li] = true;
+        });
+        targetAttr.needsUpdate = true;
+        sizeAttr.needsUpdate = true;
+        vu.uTan.value = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+        const setBox = (v4: import("three").Vector4, x0: number, x1: number, y0: number, y1: number) =>
+          v4.set((x0 + x1) / r.width - 1, -((y0 + y1) / r.height - 1), Math.max((x1 - x0) / r.width, 0.01), Math.max((y1 - y0) / r.height, 0.01));
+        if (laid[2]) {
+          const [x0, x1, y0, y1] = boxes[2];
+          if (x1 > x0) setBox(u.uVerseBox.value, x0, x1, y0, y1);
+          if (!laidOut) {
+            laidOut = true;
+            setDrawn(true);
+          }
+        }
+        if (laid[0] && laid[1]) {
+          const [a, b] = boxes;
+          if (a[1] > a[0] && b[1] > b[0]) setBox(u.uTitleBox.value, Math.min(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.max(a[3], b[3]));
+          if (!titleLaid) {
+            titleLaid = true;
+            titleGoal = openRef.current ? 0 : 1;
+            vu.uTitle.value = titleGoal;
+            setTitleDrawn(true);
+          }
+        }
+      };
 
       // a few stars over the sea
       const starGeo = new THREE.BufferGeometry();
@@ -398,6 +705,7 @@ export default function SeaHero() {
         composer.setSize(width, height);
         camera.aspect = width / Math.max(height, 1);
         camera.updateProjectionMatrix();
+        layout();
       };
       resize();
       const ro = new ResizeObserver(resize);
@@ -471,17 +779,36 @@ export default function SeaHero() {
       };
       let target = { cx: 0, w: 0, front: 20 };
       let shake = 0;
+      let tNow = 0;
+      let formGoal = 0;
+      let formAt = Infinity; // when the letters start to rise
+      let closeAt = Infinity; // when the waters come back together
       const divide = (e?: PointerEvent) => {
         if (e) toSea(e.clientX, e.clientY);
         if (openRef.current) {
           return;
         }
         openRef.current = true;
+        layout();
         target = { cx: small ? 0 : hx * 0.4, w: small ? 3.4 : 5.5, front: -170 };
         shake = 1;
         u.uSurge.value = 1;
         ripple(target.cx, 6, 0.9);
+        formAt = tNow + 1.2;
+        closeAt = Infinity;
+        // the heading goes down into the sea, each language into its own side
+        titleGoal = 0;
+        titleAt = Infinity;
         setOpened(true);
+      };
+      // Reset: the verse goes back into the sea, then the waters return
+      resetRef.current = () => {
+        if (!openRef.current || closeAt !== Infinity) return;
+        formGoal = 0;
+        formAt = Infinity;
+        closeAt = tNow + (reduced ? 0 : 1.6);
+        titleAt = closeAt + (reduced ? 0 : 2.2); // once the waters are back, the heading rises again
+        setOpened(false);
       };
       host.addEventListener("pointermove", onMove);
       host.addEventListener("pointerleave", onLeave);
@@ -502,6 +829,27 @@ export default function SeaHero() {
         if (!visible) return;
         const raw = Math.min(clock.getDelta(), 0.25);
         const t = clock.elapsedTime;
+        tNow = t;
+        if (t >= formAt) {
+          formGoal = 1;
+          formAt = Infinity;
+        }
+        if (t >= closeAt) {
+          target = { cx: target.cx, w: 0, front: 20 };
+          openRef.current = false;
+          closeAt = Infinity;
+        }
+        if (t >= titleAt) {
+          titleGoal = titleLaid ? 1 : 0;
+          titleAt = Infinity;
+        }
+        if (!titleLaid || (!laidOut && openRef.current)) layout();
+        const td = titleGoal - vu.uTitle.value;
+        vu.uTitle.value += Math.sign(td) * Math.min(Math.abs(td), raw / (reduced ? 0.01 : titleGoal ? 2.8 : 2.4));
+        u.uTitleDim.value += (vu.uTitle.value - u.uTitleDim.value) * Math.min(raw * 2, 1);
+        // written over about three seconds; taken back a little faster
+        const fd = formGoal - u.uForm.value;
+        u.uForm.value += Math.sign(fd) * Math.min(Math.abs(fd), raw / (reduced ? 0.01 : formGoal ? 3.2 : 2.2));
         u.uTime.value = reduced ? 0 : t;
         u.uPtrOn.value += ((ptrOn ? 1 : 0) - u.uPtrOn.value) * Math.min(raw * 1.5, 1);
         u.uPtr.value.x += (ndc.x - u.uPtr.value.x) * Math.min(raw * 4, 1);
@@ -547,7 +895,11 @@ export default function SeaHero() {
         host.removeEventListener("pointermove", onMove);
         host.removeEventListener("pointerleave", onLeave);
         host.removeEventListener("pointerdown", divide);
+        resetRef.current = () => {};
         geometry.dispose();
+        verseGeo.dispose();
+        verseAtlas.dispose();
+        (versePoints.material as import("three").Material).dispose();
         starGeo.dispose();
         atlas.dispose();
         (points.material as import("three").Material).dispose();
@@ -565,54 +917,88 @@ export default function SeaHero() {
     };
   }, []);
 
-  const v = idx === null ? null : DAILY[idx];
+  const base = idx === null ? null : DAILY[idx];
+  // wording from the Studio ("Word for today"), where the editor changed it
+  const edit = base ? verses.find((x) => x.ref.replace(/[\u200b-\u200f\u2060-\u2064\ufeff\u{e0000}-\u{e007f}]/gu, "") === base.ref.en) : null;
+  const v = base && { ...base, kjv: edit?.kjv || base.kjv, ko: edit?.ko || base.ko, ref: { en: base.ref.en, ko: edit?.refKo || base.ref.ko } };
   return (
     <section data-tone="ink" className="relative h-[100svh] min-h-[600px] overflow-hidden bg-[#03080c]" aria-label="The waters divided">
       <div ref={hostRef} className="absolute inset-0 cursor-pointer" aria-hidden />
       <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-[#03080c] via-[#03080c]/60 to-transparent" />
 
-      {/* before: the invitation */}
-      <div className={`pointer-events-none absolute inset-x-0 top-[15svh] z-10 px-6 text-center transition-all duration-1000 ${opened ? "-translate-y-4 opacity-0" : "opacity-100"}`}>
+      {/* before: the invitation. The two headings are written by letters of the sea, which
+          land exactly on these lines; without WebGL the lines themselves show, rimmed in gold */}
+      <div className="pointer-events-none absolute inset-x-0 top-[15svh] z-10 px-6 text-center">
         <div className="flex flex-col items-center justify-center gap-2 sm:flex-row sm:gap-10">
-          <p lang="hbo" dir="rtl" className="text-3xl text-paper/90 sm:text-5xl" style={{ fontFamily: "var(--font-hebrew), serif" }}>
-            וַיִּבָּקְעוּ הַמָּיִם
+          <p
+            ref={heRef}
+            lang="hbo"
+            dir="rtl"
+            className={`text-3xl sm:text-5xl ${titleDrawn ? "text-transparent" : `text-paper/90 transition-opacity duration-1000 ${opened ? "opacity-0" : "opacity-100"}`}`}
+            style={{ fontFamily: "var(--font-hebrew), serif", ...(titleDrawn ? null : RIM) }}
+          >
+            {TITLE_HE}
           </p>
-          <span aria-hidden className="hidden h-10 w-px bg-paper/25 sm:block" />
-          <p lang="grc" className="text-2xl text-paper/90 sm:text-4xl" style={{ fontFamily: "var(--font-greek-serif), serif" }}>
-            καὶ ἐσχίσθη τὸ ὕδωρ
+          <span aria-hidden className={`hidden h-10 w-px bg-paper/25 transition-opacity duration-1000 sm:block ${opened ? "opacity-0" : "opacity-100"}`} />
+          <p
+            ref={grRef}
+            lang="grc"
+            className={`text-2xl sm:text-4xl ${titleDrawn ? "text-transparent" : `text-paper/90 transition-opacity duration-1000 ${opened ? "opacity-0" : "opacity-100"}`}`}
+            style={{ fontFamily: "var(--font-greek-serif), serif", ...(titleDrawn ? null : RIM) }}
+          >
+            {TITLE_GR}
           </p>
         </div>
-        <p className="mt-4 font-serif text-lg italic text-paper/70 sm:text-xl">and the waters were divided · Exodus 14:21 · Hebrew and Septuagint</p>
-        <p className="mt-8 text-[11px] uppercase tracking-[0.35em] text-paper/50">
-          Move to stir the waves · press to divide the sea
-        </p>
-        <p lang="ko" className="mt-2 text-xs text-paper/45">움직이면 파도가 일고, 누르면 바다가 갈라집니다</p>
+        <div className={`transition-opacity duration-1000 ${opened ? "opacity-0" : "opacity-100"}`}>
+          <p className="mt-4 font-serif text-lg italic text-paper/70 sm:text-xl">{text.seaCaption}</p>
+          <p className="mt-8 text-[11px] uppercase tracking-[0.35em] text-paper/50">{text.seaHint}</p>
+          <p lang="ko" className="mt-2 text-xs text-paper/45">
+            {text.seaHintKo}
+          </p>
+        </div>
       </div>
 
-      {/* after: the way through, and today's word at the end of it */}
-      <div className={`absolute inset-x-0 bottom-0 z-10 px-6 pb-[9svh] text-center transition-all delay-[1800ms] duration-1000 sm:px-10 ${opened ? "opacity-100" : "pointer-events-none translate-y-4 opacity-0"}`}>
+      {/* after: today's word, written by the letters of the sea, in the middle of the way through */}
+      <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-6 pb-[12svh] text-center sm:px-10">
         {v && (
-          <div className="mx-auto max-w-2xl">
-            <p className="label justify-center !text-paper/60">
-              Word for today · <span lang="ko">오늘의 말씀</span>
+          <div className="mx-auto w-full max-w-4xl">
+            <p className={`label justify-center !text-paper/60 transition-opacity duration-700 ${opened ? "opacity-100 delay-[1500ms]" : "opacity-0"}`}>
+              {text.todayLabel} · <span lang="ko">{text.todayLabelKo}</span>
             </p>
-            <p lang="grc" className="mt-5 text-2xl text-gold sm:text-3xl" style={{ fontFamily: "var(--font-greek-serif), serif" }}>
-              {v.greek}
+            {/* the sea's letters land exactly on this line; without WebGL the line itself shows */}
+            <p
+              ref={verseRef}
+              lang={v.lang}
+              dir={v.lang === "hbo" ? "rtl" : "ltr"}
+              className={`mt-6 text-[2rem] leading-[1.35] sm:text-5xl sm:leading-[1.3] lg:text-6xl lg:leading-[1.3] ${drawn ? "text-transparent" : `text-gold transition-opacity duration-700 ${opened ? "opacity-100 delay-[1500ms]" : "opacity-0"}`}`}
+              style={{ fontFamily: v.lang === "hbo" ? "var(--font-hebrew), serif" : "var(--font-greek-serif), serif" }}
+            >
+              {v.orig.normalize("NFC")}
             </p>
-            <p className="mt-3 font-serif text-lg italic leading-snug text-paper sm:text-xl">{v.kjv}</p>
-            <p lang="ko" className="mt-2 text-sm leading-7 text-paper/70">
-              {v.ko}
-            </p>
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-3 text-xs">
-              <span className="font-mono tracking-wider text-gold">
-                {v.ref.en} · <span lang="ko">{v.ref.ko}</span>
-              </span>
-              <Link href={v.href} className="rounded-full bg-paper px-4 py-2 text-ink transition hover:bg-gold">
-                Read · 읽기 →
-              </Link>
-              <a href="#books" className="rounded-full border border-paper/30 px-4 py-2 text-paper transition hover:border-gold hover:text-gold">
-                All 66 books · 성경 전체 ↓
-              </a>
+            <div className={`[text-shadow:0_1px_14px_rgba(3,8,12,0.95),0_0_4px_rgba(3,8,12,0.8)] transition-opacity duration-700 ${opened ? "opacity-100 delay-[4300ms]" : "opacity-0"} ${live && opened ? "pointer-events-auto" : ""}`}>
+              <p className="mx-auto mt-6 max-w-2xl font-serif text-lg italic leading-snug text-paper sm:text-xl">{v.kjv}</p>
+              <p lang="ko" className="mx-auto mt-2 max-w-2xl text-sm leading-7 text-paper/70">
+                {v.ko}
+              </p>
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-3 text-xs">
+                <span className="font-mono tracking-wider text-gold">
+                  {v.ref.en} · <span lang="ko">{v.ref.ko}</span>
+                </span>
+                <Link href={v.href} tabIndex={live && opened ? 0 : -1} className="rounded-full bg-paper px-4 py-2 text-ink transition hover:bg-gold">
+                  {text.seaRead} →
+                </Link>
+                <a href="#books" tabIndex={live && opened ? 0 : -1} className="rounded-full border border-paper/30 px-4 py-2 text-paper transition hover:border-gold hover:text-gold">
+                  {text.seaAllBooks} ↓
+                </a>
+                <button
+                  type="button"
+                  tabIndex={live && opened ? 0 : -1}
+                  onClick={() => resetRef.current()}
+                  className="rounded-full border border-paper/30 px-4 py-2 text-paper/80 transition hover:border-gold hover:text-gold"
+                >
+                  {text.seaReset} ↺
+                </button>
+              </div>
             </div>
           </div>
         )}

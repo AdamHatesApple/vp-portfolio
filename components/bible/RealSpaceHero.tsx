@@ -212,8 +212,13 @@ export default function RealSpaceHero({ src, flip = true, sway = 0.12 }: RealSpa
             <p className="label justify-center !text-paper/60">
               Word for today · <span lang="ko">오늘의 말씀</span>
             </p>
-            <p lang="grc" className="mt-5 text-2xl text-gold sm:text-4xl" style={{ fontFamily: "var(--font-greek-serif), serif" }}>
-              {v.greek}
+            <p
+              lang={v.lang}
+              dir={v.lang === "hbo" ? "rtl" : "ltr"}
+              className="mt-5 text-2xl text-gold sm:text-4xl"
+              style={{ fontFamily: v.lang === "hbo" ? "var(--font-hebrew), serif" : "var(--font-greek-serif), serif" }}
+            >
+              {v.orig}
             </p>
             <p className="mt-4 font-serif text-lg italic leading-snug text-paper sm:text-2xl">{v.kjv}</p>
             <p lang="ko" className="mt-3 text-sm leading-7 text-paper/70">

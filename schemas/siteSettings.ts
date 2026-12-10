@@ -1,3 +1,4 @@
+import {CogIcon} from '@sanity/icons'
 import {defineArrayMember, defineField, defineType} from 'sanity'
 import {legacySiteSettingsFields} from './legacy/siteSettingsLegacyFields'
 
@@ -5,6 +6,7 @@ export default defineType({
   name: 'siteSettings',
   title: 'Site Settings',
   type: 'document',
+  icon: CogIcon,
   fields: [
     defineField({name: 'siteTitle', title: 'Site name', type: 'string'}),
     defineField({

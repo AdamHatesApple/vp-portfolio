@@ -4,6 +4,7 @@ import Link from "next/link";
 import { motion, useScroll, useTransform } from "motion/react";
 import { useRef } from "react";
 import { sizedImage } from "../../sanity/lib/site";
+import { fillText, two } from "../../sanity/siteTextFields";
 
 type Item = { key: string; title?: string; caption?: string; imageUrl?: string; href?: string };
 
@@ -11,7 +12,7 @@ type Item = { key: string; title?: string; caption?: string; imageUrl?: string; 
  * Pinned strip that moves sideways as the reader scrolls down.
  * Falls back to a swipeable row on small screens.
  */
-export default function HorizontalGallery({ items, label }: { items: Item[]; label?: string }) {
+export default function HorizontalGallery({ items, label, number = "{n}" }: { items: Item[]; label?: string; number?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
   const x = useTransform(scrollYProgress, [0, 1], ["0%", `-${Math.max(0, items.length - 1) * (100 / items.length)}%`]);
@@ -31,7 +32,7 @@ export default function HorizontalGallery({ items, label }: { items: Item[]; lab
           />
         </div>
         <figcaption className="mt-4 flex items-baseline gap-4">
-          <span className="text-[11px] text-gold">{String(i + 1).padStart(2, "0")}</span>
+          <span className="text-[11px] text-gold">{fillText(number, { n: two(i + 1), total: two(items.length) })}</span>
           <span className="font-serif text-2xl">{item.title}</span>
           {item.caption && <span className="text-[11px] uppercase tracking-[0.22em] text-muted">{item.caption}</span>}
         </figcaption>

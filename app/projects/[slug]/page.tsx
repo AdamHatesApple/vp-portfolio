@@ -3,12 +3,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import ScrollWords from "../../../components/motion/ScrollWords";
 import SplitReveal from "../../../components/motion/SplitReveal";
-import HorizontalGallery from "../../../components/sections/HorizontalGallery";
 import BreadcrumbJsonLd from "../../../components/seo/BreadcrumbJsonLd";
 import { sanityFetch } from "../../../sanity/lib/client";
 import { PROJECT_BY_SLUG_QUERY, PROJECTS_QUERY } from "../../../sanity/lib/queries";
 import { sizedImage } from "../../../sanity/lib/site";
 import type { ProjectDetail, ProjectListItem } from "../../../sanity/lib/types";
+import { getSiteText } from "../../../sanity/lib/siteText";
+import { fillText, two } from "../../../sanity/siteTextFields";
 
 export const dynamic = "force-dynamic";
 
@@ -48,21 +49,22 @@ export default async function ProjectPage(props: PageProps<"/projects/[slug]">) 
     sanityFetch<ProjectListItem[]>({ query: PROJECTS_QUERY }).catch(() => [] as ProjectListItem[]),
   ]);
   if (!project) notFound();
+  const text = await getSiteText();
 
   const index = all.findIndex((p) => p.slug === project.slug);
   const next = all.length > 1 ? all[(index + 1) % all.length] : null;
 
   const meta = [
-    ["Year", project.year],
-    ["Role", project.role],
-    ["Format", project.format],
-    ["Pipeline", project.pipeline],
+    [text.projectYear, project.year],
+    [text.projectRole, project.role],
+    [text.projectFormat, project.format],
+    [text.projectPipeline, project.pipeline],
   ].filter(([, v]) => has(v)) as Array<[string, string]>;
 
   const chapters = [
-    ["Overview", project.overview],
-    ["Contribution", project.contribution],
-    ["Approach", project.approach],
+    [text.projectOverview, project.overview],
+    [text.projectContribution, project.contribution],
+    [text.projectApproach, project.approach],
   ].filter(([, v]) => has(v)) as Array<[string, string]>;
 
   return (
@@ -77,7 +79,7 @@ export default async function ProjectPage(props: PageProps<"/projects/[slug]">) 
 
       <section data-tone="ink" className="px-6 pb-16 pt-40 sm:px-10 sm:pt-52">
         <div className="mx-auto max-w-7xl">
-          <Link href="/works" className="label hover:text-rubric">Works</Link>
+          <Link href="/works" className="label hover:text-rubric">{text.projectBack}</Link>
           <SplitReveal as="h1" onView={false} text={project.title} className="mt-6 font-serif text-[14vw] leading-[0.92] tracking-[-0.02em] sm:text-[8vw] lg:text-[7.5rem]" />
           {project.description && <p className="reveal mt-10 max-w-2xl text-lg leading-8 text-muted">{project.description}</p>}
           {meta.length > 0 && (
@@ -105,7 +107,7 @@ export default async function ProjectPage(props: PageProps<"/projects/[slug]">) 
           <div className="mx-auto max-w-5xl space-y-24">
             {chapters.map(([title, body], i) => (
               <article key={title} className="reveal grid gap-6 md:grid-cols-[12rem_1fr]">
-                <p className="label">{`${String(i + 1).padStart(2, "0")} ${title}`}</p>
+                <p className="label">{fillText(text.numProcess, { n: two(i + 1) })} {title}</p>
                 <p className={`text-lg leading-9 ${i === 0 ? "drop-cap" : ""}`}>{body}</p>
               </article>
             ))}
@@ -121,35 +123,12 @@ export default async function ProjectPage(props: PageProps<"/projects/[slug]">) 
         </section>
       )}
 
-      {!!project.highlights?.length && (
-        <section data-tone="paper" className="px-6 py-24 sm:px-10">
-          <div className="mx-auto max-w-5xl">
-            <p className="label">Highlights</p>
-            <ul className="mt-10 divide-y divide-[var(--line)] border-y border-line">
-              {project.highlights.map((h, i) => (
-                <li key={i} className="reveal flex gap-6 py-6 font-serif text-2xl leading-snug sm:text-3xl">
-                  <span className="pt-2 font-sans text-[11px] text-rubric">{String(i + 1).padStart(2, "0")}</span>
-                  {h}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
-      )}
-
-      {!!project.frameStudy?.length && (
-        <HorizontalGallery
-          label="Frame study"
-          items={project.frameStudy.map((f, i) => ({ key: String(i), title: f.label, caption: f.caption, imageUrl: f.imageUrl }))}
-        />
-      )}
-
       {(!!project.processNotes?.length || !!project.credits?.length) && (
         <section data-tone="paper" className="px-6 py-28 sm:px-10">
           <div className="mx-auto grid max-w-7xl gap-16 lg:grid-cols-[1.5fr_1fr]">
             {!!project.processNotes?.length && (
               <div>
-                <p className="label">Process notes</p>
+                <p className="label">{text.projectProcess}</p>
                 <div className="mt-10 space-y-10">
                   {project.processNotes.map((n, i) => (
                     <div key={i} className="reveal">
@@ -162,7 +141,7 @@ export default async function ProjectPage(props: PageProps<"/projects/[slug]">) 
             )}
             {!!project.credits?.length && (
               <div>
-                <p className="label">Credits</p>
+                <p className="label">{text.projectCredits}</p>
                 <dl className="mt-10 space-y-4">
                   {project.credits.map((c, i) => (
                     <div key={i} className="flex justify-between gap-6 border-b border-line pb-4 text-sm">
@@ -180,7 +159,7 @@ export default async function ProjectPage(props: PageProps<"/projects/[slug]">) 
       {next && next.slug !== project.slug && (
         <section data-tone="ink" className="px-6 py-28 sm:px-10 sm:py-40">
           <Link href={`/projects/${next.slug}`} data-cursor="Next" className="group mx-auto block max-w-7xl">
-            <p className="label">Next work</p>
+            <p className="label">{text.projectNext}</p>
             <p className="mt-6 font-serif text-[12vw] leading-none transition-colors duration-500 group-hover:text-rubric sm:text-[8vw]">
               {next.title} <span className="inline-block transition-transform duration-500 group-hover:translate-x-4">→</span>
             </p>

@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import BibleLibrary from "../../components/bible/BibleLibrary";
+import { getDailyVerseWording, getPlainSiteText, getSiteText } from "../../sanity/lib/siteText";
 
-export const metadata: Metadata = {
-  title: "The Bible",
-  description: "The Greek New Testament in the Byzantine Majority Text (Robinson-Pierpont 2018), with parsing and Strong's definitions for every word.",
-  alternates: { canonical: "/bible" },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const text = await getPlainSiteText();
+  return { title: text.metaBibleTitle, description: text.metaBibleDescription, alternates: { canonical: "/bible" } };
+}
 
-export default function BiblePage() {
-  return <BibleLibrary />;
+export default async function BiblePage() {
+  const [text, verses] = await Promise.all([getSiteText(), getDailyVerseWording()]);
+  return <BibleLibrary text={text} verses={verses} />;
 }

@@ -1,3 +1,4 @@
+import {HomeIcon} from '@sanity/icons'
 import {defineField, defineType} from 'sanity'
 import {sectionsField} from './sections'
 
@@ -5,6 +6,7 @@ export default defineType({
   name: 'homePage',
   title: 'Home Page',
   type: 'document',
+  icon: HomeIcon,
   fields: [
     defineField({
       name: 'title',

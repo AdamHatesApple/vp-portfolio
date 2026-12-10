@@ -173,7 +173,7 @@ export const PAGE_SLUGS_QUERY = `*[_type == "page" && defined(slug.current) && !
 /* ------------------------------------------------------------------ */
 
 type LegacyText = string | null | undefined
-type RawSettings = {
+export type RawSettings = {
   siteTitle?: LegacyText
   tagline?: LegacyText
   seoDescription?: LegacyText
@@ -194,13 +194,21 @@ type RawSettings = {
   contact?: {sectionLabel?: LegacyText; title?: LegacyText; body?: LegacyText} | null
 } | null
 
-const DEFAULT_NAV = [
+export const DEFAULT_NAV = [
   {label: 'The Bible', href: '/bible'},
   {label: 'Works', href: '/works'},
   {label: 'Journal', href: '/journal'},
   {label: 'About', href: '/about'},
   {label: 'Contact', href: '/#contact'},
 ]
+
+/** What the site shows where Site Settings was left empty. */
+export const SETTINGS_DEFAULTS = {
+  siteTitle: 'BTTB MOVEMENT',
+  tagline: 'Back to the Bible Movement',
+  seoDescription: 'A founder-led visual theology project exploring Reformed theology through cinematic storytelling.',
+  email: 'bttbmovement@gmail.com',
+}
 
 const clean = (v: LegacyText) => (typeof v === 'string' && v.trim() ? v.trim() : '')
 
@@ -218,13 +226,11 @@ export async function getSettings(): Promise<Settings> {
   const navigation = (raw?.navigation || [])
     .filter((item): item is {label: string; href: string} => Boolean(item?.label && item?.href))
   return {
-    siteTitle: clean(raw?.siteTitle) || 'BTTB MOVEMENT',
-    tagline: clean(raw?.tagline) || 'Back to the Bible Movement',
-    seoDescription:
-      clean(raw?.seoDescription) ||
-      'A founder-led visual theology project exploring Reformed theology through cinematic storytelling.',
+    siteTitle: clean(raw?.siteTitle) || SETTINGS_DEFAULTS.siteTitle,
+    tagline: clean(raw?.tagline) || SETTINGS_DEFAULTS.tagline,
+    seoDescription: clean(raw?.seoDescription) || SETTINGS_DEFAULTS.seoDescription,
     navigation: navigation.length ? navigation : DEFAULT_NAV,
-    email: clean(raw?.email) || 'bttbmovement@gmail.com',
+    email: clean(raw?.email) || SETTINGS_DEFAULTS.email,
     instagramPrimary: clean(raw?.instagramPrimary),
     instagramSecondary: clean(raw?.instagramSecondary),
     footerNote: clean(raw?.footerNote),
@@ -232,7 +238,7 @@ export async function getSettings(): Promise<Settings> {
 }
 
 /** Builds a home page from the old Site Settings text until "Home Page" is filled in Studio. */
-function legacyHome(raw: RawSettings): Section[] {
+export function legacyHome(raw: RawSettings): Section[] {
   const about = raw?.about
   const bible = raw?.bibleGateway
   const contact = raw?.contact

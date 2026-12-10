@@ -7,6 +7,7 @@ import { booksOf } from "../../lib/bible/books";
 import type { ChapterData, Token } from "../../lib/bible/load";
 import SplitReveal from "../motion/SplitReveal";
 import { useLens } from "./useLens";
+import { SITE_TEXT_DEFAULTS, fillText, type SiteText } from "../../sanity/siteTextFields";
 
 type Props = ChapterData & {
   book: { slug: string; en: string; ko: string; orig: string; chapters: number; index: number; testament: "ot" | "nt" };
@@ -15,6 +16,7 @@ type Props = ChapterData & {
   prev: { href: string; label: string } | null;
   next: { href: string; label: string } | null;
   source: { text: string; parsing: string; lexicon: string; url: string };
+  text: SiteText;
 };
 type Mode = "read" | "inter";
 type Lang = "en" | "ko" | "both";
@@ -24,10 +26,12 @@ type Pick = { v: number; i: number };
 const greekFont = { fontFamily: "var(--orig-font), serif" } as const;
 const strip = (w: string) => w.replace(/[.,·;:’'“”"()\[\]—¶׃]/g, "");
 /** Which testament the page shows: Hebrew is read right to left. */
-const Orig = createContext<{ ot: boolean; lang: string; dir: "ltr" | "rtl" }>({ ot: false, lang: "grc", dir: "ltr" });
+const Orig = createContext<{ ot: boolean; lang: string; dir: "ltr" | "rtl"; text: SiteText }>({ ot: false, lang: "grc", dir: "ltr", text: SITE_TEXT_DEFAULTS });
+/** Puts a number in the {n} places of a wording. */
+const fill = (template: string, n: number | string) => template.replaceAll("{n}", String(n));
 
 export default function Reader(props: Props) {
-  const { book, chapter, verses, lex, codes, notes } = props;
+  const { book, chapter, verses, lex, codes, notes, text } = props;
   const [mode, setMode] = useState<Mode>("read");
   const [lang, setLang] = useState<Lang>("both");
   const [pick, setPick] = useState<Pick | null>(null);
@@ -80,7 +84,7 @@ export default function Reader(props: Props) {
   );
   const select = useCallback((v: number, i: number) => setPick((p) => (p && p.v === v && p.i === i ? null : { v, i })), []);
   const ot = book.testament === "ot";
-  const orig = useMemo(() => ({ ot, lang: ot ? "hbo" : "grc", dir: (ot ? "rtl" : "ltr") as "ltr" | "rtl" }), [ot]);
+  const orig = useMemo(() => ({ ot, lang: ot ? "hbo" : "grc", dir: (ot ? "rtl" : "ltr") as "ltr" | "rtl", text }), [ot, text]);
   const showEn = lang !== "ko";
   const textRef = useRef<HTMLElement>(null);
   useLens(textRef, [book.slug, chapter, mode, lang]);
@@ -93,7 +97,7 @@ export default function Reader(props: Props) {
       <div className="mx-auto max-w-7xl">
         <nav className="flex flex-wrap items-center gap-3 text-[11px] uppercase tracking-[0.28em] text-muted" aria-label="Breadcrumb">
           <Link href="/bible" className="transition hover:text-[var(--fg)]">
-            The Bible
+            {text.readerBack}
           </Link>
           <span aria-hidden>/</span>
           <span>{book.en}</span>
@@ -108,7 +112,7 @@ export default function Reader(props: Props) {
               </motion.span>
             </h1>
             <p className="mt-4 font-serif text-xl text-muted sm:text-2xl">
-              {book.en} {chapter} · {book.ko} {chapter}장
+              {book.en} {chapter} · {book.ko} {chapter}{text.readerChapterKo}
             </p>
             {book.chapters > 1 && book.chapters <= 50 && (
               <nav aria-label="Chapters" className="mt-6 flex max-w-2xl flex-wrap gap-x-1 gap-y-1 font-mono text-[11px]">
@@ -142,11 +146,11 @@ export default function Reader(props: Props) {
         {/* toolbar */}
         <div className="sticky top-16 z-30 -mx-5 mt-0 border-b border-line bg-[var(--bg)]/92 px-5 py-3 backdrop-blur sm:-mx-10 sm:px-10">
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3 text-xs">
-            <Seg value={mode} onChange={setMode} options={[["read", "Reading · 읽기"], ["inter", "Interlinear · 대역"]]} label="View" />
-            <Seg value={lang} onChange={setLang} options={[["en", "EN"], ["ko", "한국어"], ["both", "EN + 한"]]} label="Notes language" />
+            <Seg value={mode} onChange={setMode} options={[["read", text.readerModeRead], ["inter", text.readerModeInter]]} label="View" />
+            <Seg value={lang} onChange={setLang} options={[["en", text.readerLangEn], ["ko", text.readerLangKo], ["both", text.readerLangBoth]]} label="Notes language" />
             <div className="relative ml-auto">
               <button type="button" onClick={() => setChaptersOpen((o) => !o)} aria-expanded={chaptersOpen} className="rounded-full border border-line px-4 py-2 transition hover:border-rubric">
-                Chapter {chapter} / {book.chapters} ▾
+                {text.readerChapter} {fillText(text.numReaderChapter, { n: chapter, total: book.chapters })} ▾
               </button>
               <AnimatePresence>
                 {chaptersOpen && (
@@ -183,7 +187,7 @@ export default function Reader(props: Props) {
             )}
             {notes && (
               <section className="mt-16 border-t border-line pt-8" lang="en" dir="ltr">
-                <p className="label">Translation · 번역</p>
+                <p className="label">{text.readerTranslation}</p>
                 <ol className="mt-6 space-y-5">
                   {verses.map((v) => {
                     const n = notes.verses[String(v.v)];
@@ -211,10 +215,10 @@ export default function Reader(props: Props) {
                 <WordCard word={word} lex={lex} codes={codes} count={count} at={at} onStep={step} bookIndex={book.index} showEn={showEn} showKo={showKo} onClose={() => setPick(null)} />
               ) : (
                 <div className="border-l border-line pl-6 text-sm leading-7 text-muted">
-                  <p className="label">Word study</p>
-                  <p className="mt-4">Tap any {ot ? "Hebrew" : "Greek"} word to see its dictionary form, its parsing and Strong&apos;s definition.</p>
+                  <p className="label">{text.readerWordStudy}</p>
+                  <p className="mt-4">{ot ? text.readerHintHebrew : text.readerHintGreek}</p>
                   <p lang="ko" className="mt-2">
-                    {ot ? "히브리어" : "그리스어"} 단어를 누르면 원형, 품사 분석, Strong 사전 뜻이 나와요.
+                    {ot ? text.readerHintHebrewKo : text.readerHintGreekKo}
                   </p>
                 </div>
               )}
@@ -244,10 +248,10 @@ export default function Reader(props: Props) {
           <p>{props.source.parsing}</p>
           <p>{props.source.lexicon}</p>
           <p className="mt-2">
-            Short glosses and meanings: Jeffrey Dodson, Greek Lexicon of the New Testament (public domain). A gloss gives a word's usual sense and can miss its sense in context. Korean notes marked BTTB are drafts by BTTB.
+            {text.readerGlossNote}
           </p>
           <a href={props.source.url} className="mt-2 inline-block underline decoration-line underline-offset-4 hover:decoration-rubric" target="_blank" rel="noreferrer">
-            Source data
+            {text.readerSourceLink}
           </a>
         </footer>
       </div>
@@ -384,11 +388,11 @@ function WordCard({
   showKo: boolean;
   onClose: () => void;
 }) {
-  const { ot, lang } = useContext(Orig);
+  const { ot, lang, text } = useContext(Orig);
   const parse = codes[word.c];
-  const speak = (text: string) => {
+  const speak = (lemma: string) => {
     if (!("speechSynthesis" in window)) return;
-    const u = new SpeechSynthesisUtterance(text);
+    const u = new SpeechSynthesisUtterance(lemma);
     u.lang = ot ? "he-IL" : "el-GR";
     u.rate = 0.8;
     const voice = window.speechSynthesis.getVoices().find((x) => x.lang.toLowerCase().startsWith(ot ? "he" : "el"));
@@ -411,7 +415,7 @@ function WordCard({
       </div>
       {parse && (
         <div className="mt-5 border-t border-line pt-4">
-          <p className="label">Parsing · 품사 분석</p>
+          <p className="label">{text.readerParsing}</p>
           {showEn && <p className="mt-2">{parse.en}</p>}
           {showKo && (
             <p lang="ko" className="text-muted">
@@ -434,13 +438,13 @@ function WordCard({
             <p className="text-muted">
               <i>{e.translit}</i>
               {e.pron ? ` · ${e.pron}` : ""}
-              <button type="button" onClick={() => speak(e.lemma)} className="ml-3 text-xs text-rubric hover:underline" title={ot ? "Uses your browser's modern Hebrew voice, not a reconstruction of biblical pronunciation" : "Uses your browser's modern Greek voice, not a reconstruction of Koine pronunciation"}>
-                ▶ listen
+              <button type="button" onClick={() => speak(e.lemma)} className="ml-3 text-xs text-rubric hover:underline" title={ot ? text.readerListenNoteHebrew : text.readerListenNoteGreek}>
+                ▶ {text.readerListen}
               </button>
             </p>
             {e.bttb && (
               <div className="mt-3 rounded-md bg-[color-mix(in_oklab,var(--color-gold)_12%,transparent)] p-3">
-                <p className="text-[10px] uppercase tracking-[0.24em] text-rubric">BTTB note · 해설</p>
+                <p className="text-[10px] uppercase tracking-[0.24em] text-rubric">{text.readerBttbNote}</p>
                 {showKo && <p lang="ko">{e.bttb.meaningKo}</p>}
                 {showEn && <p>{e.bttb.meaningEn}</p>}
                 {showKo && e.bttb.originKo && (
@@ -455,12 +459,12 @@ function WordCard({
               <p className="mt-3 font-serif text-lg leading-7">{e.full}</p>
             )}
             <p className="mt-3">
-              <span className="text-[10px] uppercase tracking-[0.24em] text-muted">Strong · </span>
+              <span className="text-[10px] uppercase tracking-[0.24em] text-muted">{text.readerStrong} · </span>
               {e.def}
             </p>
             {e.kjv && (
               <p className="mt-1 text-muted">
-                <span className="text-[10px] uppercase tracking-[0.24em]">KJV · </span>
+                <span className="text-[10px] uppercase tracking-[0.24em]">{text.readerKjv} · </span>
                 {e.kjv}
               </p>
             )}
@@ -472,7 +476,7 @@ function WordCard({
       <div className="mt-5 flex items-center justify-between gap-3 border-t border-line pt-4 text-xs text-muted">
         <p>
           {count > 1 && at >= 0 ? `${at + 1} / ` : ""}
-          {count} {count === 1 ? "time" : "times"} in this chapter · 이 장에서 {count}번
+          {fill(count === 1 ? text.readerCountOne : text.readerCountMany, count)}
         </p>
         {count > 1 && (
           <div className="flex gap-1">
@@ -524,6 +528,7 @@ function Initial({ letter }: { letter: string }) {
 
 /** How often a lemma occurs in each of the 27 books, with this book marked. */
 function Distribution({ dist, current, ot }: { dist: number[]; current: number; ot: boolean }) {
+  const { text } = useContext(Orig);
   const BOOKS = booksOf(ot ? "ot" : "nt");
   const max = Math.max(...dist, 1);
   const total = dist.reduce((a, b) => a + b, 0);
@@ -531,7 +536,7 @@ function Distribution({ dist, current, ot }: { dist: number[]; current: number; 
   return (
     <div className="mt-5">
       <div className="flex items-baseline justify-between">
-        <p className="text-[10px] uppercase tracking-[0.24em] text-muted">{ot ? "Hebrew Bible · 구약 분포" : "New Testament · 신약 분포"}</p>
+        <p className="text-[10px] uppercase tracking-[0.24em] text-muted">{ot ? text.readerDistOt : text.readerDistNt}</p>
         <p className="font-mono text-[11px] text-muted">{total.toLocaleString("en")}×</p>
       </div>
       <div className="relative mt-3 flex h-20 items-end gap-[2px]">
@@ -551,12 +556,12 @@ function Distribution({ dist, current, ot }: { dist: number[]; current: number; 
         ))}
       </div>
       <div className="mt-1.5 flex justify-between font-mono text-[9px] uppercase tracking-wider text-muted">
-        {(ot ? ["Gen", "Josh", "Job", "Isa", "Mal"] : ["Matt", "Acts", "Paul", "Heb–Jude", "Rev"]).map((l) => (
-          <span key={l}>{l}</span>
+        {(ot ? text.readerDistMarksOt : text.readerDistMarksNt).split(",").map((l, k) => (
+          <span key={k}>{l.trim()}</span>
         ))}
       </div>
       <p className="mt-2 text-xs text-muted">
-        {BOOKS[current].en}: {dist[current]} · {ot ? "구약" : "신약"} 전체 {total.toLocaleString("en")}번
+        {BOOKS[current].en}: {dist[current]} · {fill(ot ? text.readerDistTotalOt : text.readerDistTotalNt, total.toLocaleString("en"))}
       </p>
     </div>
   );

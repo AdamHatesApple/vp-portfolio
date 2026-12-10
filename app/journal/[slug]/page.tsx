@@ -10,6 +10,7 @@ import { JOURNAL_ENTRIES_QUERY, JOURNAL_ENTRY_BY_SLUG_QUERY } from "../../../san
 import { sizedImage } from "../../../sanity/lib/site";
 import { estimateReadTime } from "../../../sanity/lib/text";
 import type { JournalDetail, JournalListItem } from "../../../sanity/lib/types";
+import { getSiteText } from "../../../sanity/lib/siteText";
 
 export const dynamic = "force-dynamic";
 
@@ -49,11 +50,12 @@ export default async function JournalEntryPage(props: PageProps<"/journal/[slug]
     sanityFetch<JournalListItem[]>({ query: JOURNAL_ENTRIES_QUERY }).catch(() => [] as JournalListItem[]),
   ]);
   if (!entry) notFound();
+  const text = await getSiteText();
 
   const index = all.findIndex((e) => e.slug === entry.slug);
   const newer = index > 0 ? all[index - 1] : null;
   const older = index >= 0 && index < all.length - 1 ? all[index + 1] : null;
-  const readTime = estimateReadTime(entry.body as never);
+  const readTime = estimateReadTime(entry.body as never).replace(/ min$/, ` ${text.entryReadTime}`);
 
   return (
     <main>
@@ -69,7 +71,7 @@ export default async function JournalEntryPage(props: PageProps<"/journal/[slug]
         <header data-tone="paper" className="px-6 pb-14 pt-40 sm:px-10 sm:pt-52">
           <div className="mx-auto max-w-4xl text-center">
             <div className="flex flex-wrap items-center justify-center gap-4 text-[10px] uppercase tracking-[0.3em] text-muted">
-              <Link href="/journal" className="hover:text-rubric">Journal</Link>
+              <Link href="/journal" className="hover:text-rubric">{text.entryBack}</Link>
               {entry.kind && <span className="text-rubric">{entry.kind}</span>}
               <span>{formatDate(entry.publishedAt)}</span>
               {readTime ? <span>{readTime}</span> : null}
@@ -110,14 +112,14 @@ export default async function JournalEntryPage(props: PageProps<"/journal/[slug]
 
       {(newer || older) && (
         <nav data-tone="ink" aria-label="More entries" className="grid border-t border-line md:grid-cols-2">
-          {[["Newer", newer], ["Older", older]].map(([label, item]) =>
+          {([[text.entryNewer, newer], [text.entryOlder, older]] as const).map(([label, item], side) =>
             item && typeof item !== "string" ? (
-              <Link key={label as string} href={`/journal/${item.slug}`} className="group border-line px-6 py-16 transition-colors hover:bg-ink-soft sm:px-10 md:odd:border-r">
+              <Link key={side} href={`/journal/${item.slug}`} className="group border-line px-6 py-16 transition-colors hover:bg-ink-soft sm:px-10 md:odd:border-r">
                 <p className="label">{label as string}</p>
                 <p className="mt-4 font-serif text-3xl leading-tight transition-colors group-hover:text-rubric sm:text-4xl">{item.title}</p>
               </Link>
             ) : (
-              <div key={label as string} />
+              <div key={side} />
             ),
           )}
         </nav>

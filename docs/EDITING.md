@@ -2,6 +2,15 @@
 
 주소: `https://bttbmovement.com/studio` 에서 로그인합니다. 고친 뒤 오른쪽 아래 **Publish** 를 누르면 사이트에 바로 반영됩니다.
 
+## 보면서 고치기 (Preview)
+
+Studio 맨 위에서 **Preview · 보면서 고치기**를 누르면 오른쪽에 실제 사이트가, 왼쪽에 입력칸이 나옵니다.
+
+- 사이트 화면의 글이나 이미지를 누르면 그 입력칸이 열립니다.
+- 입력하면 발행 전(초안) 상태로 오른쪽 화면에 바로 반영됩니다. **Publish**를 눌러야 실제 사이트에 나갑니다.
+- 방주, 성전 같은 3D 장면 안쪽과 성경 본문(/bible)은 눌러서 고칠 수 없습니다.
+- 이 기능은 Vercel 환경 변수 `SANITY_API_READ_TOKEN`(Sanity의 Viewer 토큰)이 있어야 동작합니다.
+
 ## 왼쪽 메뉴
 
 | 메뉴 | 무엇을 바꾸나 |
@@ -12,6 +21,13 @@
 | **Works** | 작품(프로젝트). 목록과 상세 페이지가 자동으로 만들어집니다. |
 | **Journal** | 글. 목록, 상세, 홈의 "최신 글" 섹션에 자동으로 나옵니다. |
 | **My Album** | 앨범 사진 |
+| **Site wording** | 사이트 곳곳의 짧은 고정 문구 전부: 메뉴 단어, 페이지 제목, 버튼, 안내, 빈 화면 글, The Bible 첫 화면과 읽기 화면의 글, My Album 글, 브라우저 탭 제목. 탭으로 나뉘어 있습니다. |
+| **Temple journey** | Works 맨 위 성전 여정의 장면별 글 |
+| **Word for today** | The Bible 첫 화면 "오늘의 말씀"의 영어 본문과 한글 번역 |
+
+**Site wording, Temple journey, Word for today** 는 처음 한 번 열어서 **Publish** 를 눌러야 Preview 에서 글을 눌러 바로 고칠 수 있습니다. 누르기 전에도 사이트에는 처음 문구가 그대로 나옵니다.
+
+코드에 남아 있는 글 (Studio 에서 못 고침): 성경 본문 자체(히브리어·헬라어), 단어 사전 풀이(Strong, Dodson), 품사 분석 이름, 성경 66권의 책 이름, BTTB 단어 해설(`data/lexicon/lemmas.ts`), 마태복음 1장 번역(`data/bible/notes`).
 
 ## 섹션 종류 (Home Page 와 Pages 공통)
 

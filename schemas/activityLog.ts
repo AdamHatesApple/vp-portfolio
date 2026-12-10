@@ -1,9 +1,11 @@
+import {ClockIcon} from '@sanity/icons'
 import {defineField, defineType, defineArrayMember} from 'sanity'
 
 export default defineType({
   name: 'activityLog',
   title: 'Activity Log',
   type: 'document',
+  icon: ClockIcon,
   fields: [
     defineField({
       name: 'title',

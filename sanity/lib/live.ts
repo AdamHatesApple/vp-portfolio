@@ -1,9 +1,13 @@
-// Querying with "sanityFetch" will keep content automatically updated
-// Before using it, import and render "<SanityLive />" in your layout, see
-// https://github.com/sanity-io/next-sanity#live-content-api for more information.
-import { defineLive } from "next-sanity/live";
-import { client } from './client'
+// Draft preview for the Studio's Presentation tool. Used only while draft mode is on
+// (see sanityFetch in ./client); the public site keeps its plain fetch.
+import {defineLive} from 'next-sanity/live'
+import {client} from './client'
 
-export const { sanityFetch, SanityLive } = defineLive({
+// A read-only (Viewer) token; without it drafts cannot be read and Preview stays off.
+const token = process.env.SANITY_API_READ_TOKEN || false
+
+export const {sanityFetch: liveFetch, SanityLive} = defineLive({
   client,
-});
+  serverToken: token,
+  browserToken: token,
+})

@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Settings } from "../../sanity/lib/site";
 import SmartLink from "./SmartLink";
 import type { SiteText } from "../../sanity/siteTextFields";
+import { fillText } from "../../sanity/siteTextFields";
 
 function instagramUrl(handle: string) {
   return `https://www.instagram.com/${handle.replace(/^@/, "")}/`;
@@ -49,7 +50,7 @@ export default function Footer({ settings, text }: { settings: Settings; text: S
 
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 border-t border-line px-6 py-8 text-[10px] uppercase tracking-[0.28em] text-muted sm:px-10">
         <span>
-          © {new Date().getFullYear()} {settings.siteTitle}
+          {fillText(text.footerCopyright, { year: new Date().getFullYear(), site: settings.siteTitle })}
           {/* the way in for the site's editor (Sanity Studio) */}
           <Link href="/studio" prefetch={false} className="ml-5 transition-colors hover:text-rubric">{text.footerAdmin}</Link>
         </span>

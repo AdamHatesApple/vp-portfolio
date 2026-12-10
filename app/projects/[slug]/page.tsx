@@ -9,6 +9,7 @@ import { PROJECT_BY_SLUG_QUERY, PROJECTS_QUERY } from "../../../sanity/lib/queri
 import { sizedImage } from "../../../sanity/lib/site";
 import type { ProjectDetail, ProjectListItem } from "../../../sanity/lib/types";
 import { getSiteText } from "../../../sanity/lib/siteText";
+import { fillText, two } from "../../../sanity/siteTextFields";
 
 export const dynamic = "force-dynamic";
 
@@ -106,7 +107,7 @@ export default async function ProjectPage(props: PageProps<"/projects/[slug]">) 
           <div className="mx-auto max-w-5xl space-y-24">
             {chapters.map(([title, body], i) => (
               <article key={title} className="reveal grid gap-6 md:grid-cols-[12rem_1fr]">
-                <p className="label">{`${String(i + 1).padStart(2, "0")} ${title}`}</p>
+                <p className="label">{fillText(text.numProcess, { n: two(i + 1) })} {title}</p>
                 <p className={`text-lg leading-9 ${i === 0 ? "drop-cap" : ""}`}>{body}</p>
               </article>
             ))}

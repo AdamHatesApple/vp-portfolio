@@ -5,6 +5,7 @@ import { useRef } from "react";
 import SplitReveal from "../motion/SplitReveal";
 import TempleJourney from "../three/temple/TempleJourney";
 import { TEMPLE_STOP_IDS, type TempleStopId } from "../three/temple/stops";
+import { fillText, two } from "../../sanity/siteTextFields";
 
 const ease = [0.16, 1, 0.3, 1] as const;
 
@@ -31,12 +32,14 @@ export default function TempleJourneySection({
   skipLabel,
   skipLabelKo,
   notInText,
+  counter,
 }: {
   skipHref: string;
   chapters: Chapter[];
   skipLabel: string;
   skipLabelKo: string;
   notInText: string;
+  counter: string;
 }) {
   // a chapter whose scene the model does not have is left out, so the camera never has nowhere to go
   const list = chapters.filter((c) => KNOWN.has(c.stop));
@@ -77,7 +80,7 @@ export default function TempleJourneySection({
               <div className="max-w-xl">
                 <p className="label flex items-center gap-3">
                   <span className="font-mono text-gold">
-                    {String(i + 1).padStart(2, "0")} / {total}
+                    {fillText(counter, { n: two(i + 1), total })}
                   </span>
                   {c.eyebrow && <span>{c.eyebrow}</span>}
                 </p>

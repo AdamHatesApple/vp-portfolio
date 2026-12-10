@@ -7,7 +7,7 @@ import { booksOf } from "../../lib/bible/books";
 import type { ChapterData, Token } from "../../lib/bible/load";
 import SplitReveal from "../motion/SplitReveal";
 import { useLens } from "./useLens";
-import { SITE_TEXT_DEFAULTS, type SiteText } from "../../sanity/siteTextFields";
+import { SITE_TEXT_DEFAULTS, fillText, type SiteText } from "../../sanity/siteTextFields";
 
 type Props = ChapterData & {
   book: { slug: string; en: string; ko: string; orig: string; chapters: number; index: number; testament: "ot" | "nt" };
@@ -150,7 +150,7 @@ export default function Reader(props: Props) {
             <Seg value={lang} onChange={setLang} options={[["en", text.readerLangEn], ["ko", text.readerLangKo], ["both", text.readerLangBoth]]} label="Notes language" />
             <div className="relative ml-auto">
               <button type="button" onClick={() => setChaptersOpen((o) => !o)} aria-expanded={chaptersOpen} className="rounded-full border border-line px-4 py-2 transition hover:border-rubric">
-                {text.readerChapter} {chapter} / {book.chapters} ▾
+                {text.readerChapter} {fillText(text.numReaderChapter, { n: chapter, total: book.chapters })} ▾
               </button>
               <AnimatePresence>
                 {chaptersOpen && (

@@ -53,6 +53,8 @@ export default async function MyAlbumPage() {
     previousLabel: text.albumPrevious,
     nextLabel: text.albumNext,
     frameName: text.albumFrameName,
+    counter: text.numAlbum,
+    pageCounter: text.numAlbumPage,
     cardBack: text.albumCardBack,
   };
 

@@ -7,6 +7,7 @@ import ArkJourney from "../three/journey/ArkJourney";
 import { OUTRO, STOP_IDS, type StopId } from "../three/journey/stops";
 import Button from "../site/Button";
 import SplitReveal from "../motion/SplitReveal";
+import { fillText, two } from "../../sanity/siteTextFields";
 
 const ease = [0.16, 1, 0.3, 1] as const;
 
@@ -14,7 +15,7 @@ const ease = [0.16, 1, 0.3, 1] as const;
  * Scroll story through Noah's Ark. The 3D scene stays pinned while each
  * chapter scrolls past; the camera moves to that chapter's stop.
  */
-export default function ArkJourneySection({ data, notInText }: { data: ArkJourneySectionData; notInText: string }) {
+export default function ArkJourneySection({ data, notInText, counter }: { data: ArkJourneySectionData; notInText: string; counter: string }) {
   const chapters = (data.chapters || []).filter((c) => c?.title);
   const stops = chapters.map((c) => (STOP_IDS.includes(c.stop as StopId) ? (c.stop as StopId) : "sail"));
   const ref = useRef<HTMLElement>(null);
@@ -84,7 +85,7 @@ export default function ArkJourneySection({ data, notInText }: { data: ArkJourne
               <div className="max-w-xl">
                 <p className="label flex items-center gap-3">
                   <span className="font-mono text-gold">
-                    {String(i + 1).padStart(2, "0")} / {total}
+                    {fillText(counter, { n: two(i + 1), total })}
                   </span>
                   {c.eyebrow && <span>{c.eyebrow}</span>}
                 </p>

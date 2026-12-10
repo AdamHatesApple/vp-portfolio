@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import SmartLink from "./SmartLink";
 import type { SiteText } from "../../sanity/siteTextFields";
+import { fillText, two } from "../../sanity/siteTextFields";
 
 type Props = {
   siteTitle: string;
@@ -49,7 +50,7 @@ export default function Header({ siteTitle, navigation, email, text }: Props) {
       >
         <div className="flex items-center justify-between px-5 py-5 sm:px-10 sm:py-7">
           <Link href="/" className="font-serif text-xl tracking-[0.02em] sm:text-2xl" aria-label={`${siteTitle} home`}>
-            {text.logoText}<span className="text-gold">.</span>
+            {text.logoText}<span className="text-gold">{text.logoDot}</span>
           </Link>
 
           <nav className="hidden items-center gap-8 lg:flex" aria-label="Main">
@@ -108,7 +109,7 @@ export default function Header({ siteTitle, navigation, email, text }: Props) {
                       transition={{ duration: 0.9, ease, delay: 0.15 + i * 0.06 }}
                     >
                       <SmartLink href={item.href} className="flex items-baseline gap-4 font-serif text-5xl leading-[1.05] sm:text-7xl">
-                        <span className="font-sans text-xs text-gold">{String(i + 1).padStart(2, "0")}</span>
+                        <span className="font-sans text-xs text-gold">{fillText(text.numMenu, { n: two(i + 1) })}</span>
                         {item.label}
                       </SmartLink>
                     </motion.div>

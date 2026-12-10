@@ -16,6 +16,7 @@ export const SITE_TEXT_GROUPS = [
   {name: 'reader', title: 'The Bible 읽기 화면'},
   {name: 'album', title: 'My Album'},
   {name: 'seo', title: '검색·브라우저 탭'},
+  {name: 'numbers', title: '자동 번호'},
   {name: 'missing', title: '없는 페이지'},
 ] as const
 
@@ -198,7 +199,21 @@ const rows = [
   ["seo", "metaChapterNtDescription", "{orig} {chapter} in the Byzantine Majority Text (Robinson-Pierpont 2018), with parsing and Strong's definitions for every word.", "신약 각 장의 검색 결과 설명"],
   ['common', 'skipToContent', 'Skip to content', '키보드 Tab을 처음 누르면 화면 왼쪽 위에 나오는 건너뛰기 링크'],
   ['home', 'heroScroll', 'Scroll', '첫 화면 아래 가운데의 작은 스크롤 표시'],
+  ['common', 'logoDot', '.', '왼쪽 위 로고 글자 뒤의 금색 점'],
+  ['common', 'footerCopyright', '© {year} {site}', '맨 아래 저작권 줄. {year}는 올해 연도, {site}는 사이트 이름이 들어가는 자리입니다'],
 
+  ['numbers', 'numArk', '{n} / {total}', 'Home 방주 여정, 장면 제목 위 번호 (예: 01 / 09). 자동으로 매겨지는 번호의 모양. {n}은 번호, {total}은 전체 개수가 들어가는 자리입니다'],
+  ['numbers', 'numTemple', '{n} / {total}', 'Works 성전 여정, 장면 제목 위 번호. 자동으로 매겨지는 번호의 모양. {n}은 번호, {total}은 전체 개수가 들어가는 자리입니다'],
+  ['numbers', 'numMenu', '{n}', '휴대폰 메뉴를 열었을 때 메뉴 이름 앞 번호. 자동으로 매겨지는 번호의 모양. {n}은 번호, {total}은 전체 개수가 들어가는 자리입니다'],
+  ['numbers', 'numGallery', '{n}', 'Works 위쪽 가로 사진 줄의 번호. 자동으로 매겨지는 번호의 모양. {n}은 번호, {total}은 전체 개수가 들어가는 자리입니다'],
+  ['numbers', 'numWorks', '{n}', 'Works 목록의 줄 번호. 자동으로 매겨지는 번호의 모양. {n}은 번호, {total}은 전체 개수가 들어가는 자리입니다'],
+  ['numbers', 'numProcess', '{n}', '작품 페이지 Overview, Contribution, Approach 앞 번호. 자동으로 매겨지는 번호의 모양. {n}은 번호, {total}은 전체 개수가 들어가는 자리입니다'],
+  ['numbers', 'numBibleGroup', '{n}', 'The Bible 목록에서 묶음 이름 위 번호. 자동으로 매겨지는 번호의 모양. {n}은 번호, {total}은 전체 개수가 들어가는 자리입니다'],
+  ['numbers', 'numReaderChapter', '{n} / {total}', 'The Bible 읽기 화면, 장 고르기 버튼의 숫자 (예: 3 / 50). 자동으로 매겨지는 번호의 모양. {n}은 번호, {total}은 전체 개수가 들어가는 자리입니다'],
+  ['numbers', 'numAlbum', '{n} / {total}', 'My Album 사진 번호. 자동으로 매겨지는 번호의 모양. {n}은 번호, {total}은 전체 개수가 들어가는 자리입니다'],
+  ['numbers', 'numAlbumPage', 'PAGE {n} / {total}', 'My Album 줄 세우기 화면의 쪽 번호. 자동으로 매겨지는 번호의 모양. {n}은 번호, {total}은 전체 개수가 들어가는 자리입니다'],
+
+  ['missing', 'notFoundCode', '404', '없는 주소로 들어왔을 때 큰 글 위의 작은 글'],
   ['missing', 'notFoundTitle', 'Lost page.', '없는 주소로 들어왔을 때의 큰 글'],
   ['missing', 'notFoundText', '“The grass withereth, the flower fadeth: but the word of our God shall stand for ever.” Isaiah 40:8', '그 아래 글'],
   ['missing', 'notFoundButton', 'Return home', '홈으로 가는 버튼'],
@@ -208,6 +223,13 @@ const rows = [
   ['missing', 'entryMissingTitle', 'This entry does not exist.', '없는 글 주소'],
   ['missing', 'entryMissingButton', 'Back to the journal', '없는 글 주소의 버튼'],
 ] as const satisfies readonly Row[]
+
+/** Fills the {name} places of a wording. */
+export function fillText(template: string, values: Record<string, string | number>) {
+  return template.replace(/\{(\w+)\}/g, (whole, key: string) => (key in values ? String(values[key]) : whole))
+}
+/** 1 → "01" */
+export const two = (n: number) => String(n).padStart(2, '0')
 
 export const SITE_TEXT_ROWS: readonly Row[] = rows
 export type SiteTextKey = (typeof rows)[number][1]

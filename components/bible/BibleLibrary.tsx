@@ -7,7 +7,7 @@ import corpus from "../../data/bible/corpus.json";
 import { BOOK_GROUPS, OT_GROUPS, booksOf } from "../../lib/bible/books";
 import SplitReveal from "../motion/SplitReveal";
 import SeaHero, { type VerseWording } from "./SeaHero";
-import type { SiteText } from "../../sanity/siteTextFields";
+import { fillText, two, type SiteText } from "../../sanity/siteTextFields";
 
 const STATS = [
   { id: "Words", n: corpus.ot.words + corpus.nt.words },
@@ -113,7 +113,7 @@ export default function BibleLibrary({ text, verses }: { text: SiteText; verses:
               {t.groups.map((g, gi) => (
                 <div key={g.id} className="grid gap-6 md:grid-cols-[13rem_1fr] md:gap-10">
                   <div className="flex items-baseline justify-between md:block">
-                    <p className="font-mono text-xs text-rubric">{String(gi + 1).padStart(2, "0")}</p>
+                    <p className="font-mono text-xs text-rubric">{fillText(text.numBibleGroup, { n: two(gi + 1) })}</p>
                     <h2 className="mt-2 text-[11px] uppercase tracking-[0.3em] text-muted">
                       {tx[`group${t.key}${cap(g.id)}`]} <span className="ml-2 normal-case tracking-normal">{tx[`group${t.key}${cap(g.id)}Ko`]}</span>
                     </h2>

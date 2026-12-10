@@ -31,6 +31,8 @@ type VisionCosmosCopy = {
   previousLabel?: string;
   nextLabel?: string;
   frameName?: string;
+  counter?: string;
+  pageCounter?: string;
   cardBack?: string;
 };
 
@@ -299,17 +301,9 @@ function getAtlasState(
   };
 }
 
-function formatCounter(index: number, total: number) {
-  return `${String(index + 1).padStart(2, "0")} / ${String(total).padStart(
-    2,
-    "0"
-  )}`;
-}
-
-function formatPageCounter(page: number, pageCount: number) {
-  return `PAGE ${String(page + 1).padStart(2, "0")} / ${String(
-    pageCount
-  ).padStart(2, "0")}`;
+function formatCounter(index: number, total: number, template = "{n} / {total}") {
+  const two = (n: number) => String(n).padStart(2, "0");
+  return template.replaceAll("{n}", two(index + 1)).replaceAll("{total}", two(total));
 }
 
 function formatYear(value?: string) {
@@ -617,8 +611,8 @@ export default function VisionCosmos({ entries, copy }: VisionCosmosProps) {
 
           <div className="rounded-full border border-white/10 px-4 py-3 text-sm text-zinc-200">
             {showAtlas
-              ? formatPageCounter(safeAtlasPage, pageCount)
-              : formatCounter(activeIndex, total)}
+              ? formatCounter(safeAtlasPage, pageCount, copy?.pageCounter || "PAGE {n} / {total}")
+              : formatCounter(activeIndex, total, copy?.counter)}
           </div>
         </div>
       </div>
@@ -888,8 +882,8 @@ export default function VisionCosmos({ entries, copy }: VisionCosmosProps) {
 
               <div className="mt-4 text-center text-[11px] uppercase tracking-[0.28em] text-zinc-500">
                 {showAtlas
-                  ? formatPageCounter(safeAtlasPage, pageCount)
-                  : formatCounter(activeIndex, total)}
+                  ? formatCounter(safeAtlasPage, pageCount, copy?.pageCounter || "PAGE {n} / {total}")
+                  : formatCounter(activeIndex, total, copy?.counter)}
               </div>
 
               {showAtlas && pageCount > 1 && (

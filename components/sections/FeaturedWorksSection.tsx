@@ -18,7 +18,7 @@ export default function FeaturedWorksSection({ data, works, text }: { data: Feat
           <Button href="/works" variant="ghost">{data.buttonLabel || text.featuredWorksButton}</Button>
         </div>
         {items.length ? (
-          <WorksIndexList items={items} />
+          <WorksIndexList items={items} number={text.numWorks} />
         ) : (
           <p className="text-muted">{text.featuredWorksEmpty}</p>
         )}

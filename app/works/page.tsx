@@ -35,12 +35,13 @@ export default async function WorksPage() {
         ]}
       />
       {/* the temple, from the tent in the wilderness onward; the button on it skips straight to the works */}
-      <TempleJourneySection skipHref="#works" chapters={chapters} skipLabel={text.worksSkip} skipLabelKo={text.worksSkipKo} notInText={text.notInText} />
+      <TempleJourneySection skipHref="#works" chapters={chapters} skipLabel={text.worksSkip} skipLabelKo={text.worksSkipKo} notInText={text.notInText} counter={text.numTemple} />
       <div id="works" className="scroll-mt-0">
         <PageIntro label={text.worksLabel} title={text.worksTitle} intro={text.worksIntro} />
       </div>
       {featured.length > 1 && (
         <HorizontalGallery
+          number={text.numGallery}
           label={text.worksSelected}
           items={featured.map((p) => ({ key: p._id, title: p.title, caption: p.year, imageUrl: p.imageUrl, href: `/projects/${p.slug}` }))}
         />
@@ -48,7 +49,7 @@ export default async function WorksPage() {
       <section data-tone="ink" className="px-6 py-24 sm:px-10 sm:py-32">
         <div className="mx-auto max-w-7xl">
           <p className="label mb-10">{text.worksIndex} · {projects.length}</p>
-          {projects.length ? <WorksIndexList items={projects} /> : <p className="text-muted">{text.worksEmpty}</p>}
+          {projects.length ? <WorksIndexList items={projects} number={text.numWorks} /> : <p className="text-muted">{text.worksEmpty}</p>}
         </div>
       </section>
     </main>

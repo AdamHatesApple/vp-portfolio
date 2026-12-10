@@ -9,7 +9,7 @@ const DIR = "/sounds/storm";
 const THUNDERS = 9;
 const KEY = "bttb-sound";
 // the mix, as set by ear on the live site: the score in front, rain and thunder a little under it
-const MIX = { storm: 0.8, thunder: 0.9, music: 1 };
+const MIX = { storm: 0.7, thunder: 0.9, music: 1 };
 
 type Level = { storm: number; outside: number; visible: boolean; gust: number };
 

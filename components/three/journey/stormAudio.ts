@@ -8,6 +8,8 @@
 const DIR = "/sounds/storm";
 const THUNDERS = 9;
 const KEY = "bttb-sound";
+// the mix, as set by ear on the live site: the score in front, rain and thunder a little under it
+const MIX = { storm: 0.8, thunder: 0.9, music: 1 };
 
 type Level = { storm: number; outside: number; visible: boolean; gust: number };
 
@@ -96,6 +98,7 @@ export function createStormAudio() {
     void load("music").then((b) => musicGain && loop(b, musicGain, 0, 4));
     for (let i = 0; i < THUNDERS; i++) void load(`thunder-${String(i + 1).padStart(2, "0")}`).then((b) => (thunders[i] = b));
     apply(0.6);
+    listeners.forEach((f) => f(muted));
   };
   const wake = () => {
     start();
@@ -116,10 +119,10 @@ export function createStormAudio() {
     const { storm, outside, visible, gust } = level;
     master.gain.setTargetAtTime(muted || !visible ? 0 : 1, t, ease);
     // inside the ark the storm is heard through the timber: quieter and dull
-    stormGain.gain.setTargetAtTime(storm * (0.16 + 0.74 * outside) * (0.85 + 0.3 * gust), t, ease);
+    stormGain.gain.setTargetAtTime(MIX.storm * storm * (0.16 + 0.74 * outside) * (0.85 + 0.3 * gust), t, ease);
     stormTone.frequency.setTargetAtTime(450 + 17500 * outside * outside, t, ease);
     // the score stays under the storm, and stays on quietly inside the ark
-    musicGain.gain.setTargetAtTime(0.5 * (0.35 + 0.65 * storm), t, ease * 4);
+    musicGain.gain.setTargetAtTime(MIX.music * (0.35 + 0.65 * storm), t, ease * 4);
   };
 
   const play = (buffer: AudioBuffer | null | undefined, delay: number, gain: number) => {
@@ -161,8 +164,12 @@ export function createStormAudio() {
     /** A lightning strike: its thunder comes a moment after the flash (light is faster than sound). */
     strike() {
       if (!ctx || muted || !level.visible) return;
-      const loud = (0.35 + 0.65 * level.outside) * Math.max(level.storm, 0.35);
+      const loud = MIX.thunder * (0.35 + 0.65 * level.outside) * Math.max(level.storm, 0.35);
       play(nextThunder(), 0.15 + Math.random() * 0.9, loud);
+    },
+    /** True once the visitor has pressed something and the browser lets sound play. */
+    get started() {
+      return ctx !== null;
     },
     get muted() {
       return muted;

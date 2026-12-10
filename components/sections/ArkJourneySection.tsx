@@ -28,12 +28,13 @@ export default function ArkJourneySection({ data, notInText, counter, sound }: {
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
   // the storm is heard from the visitor's first press on; the button turns it off and on
   const audio = useRef<StormAudio | null>(null);
-  const [muted, setMuted] = useState(false);
+  // browsers play nothing before the first press, so the button reads "off" until then
+  const [playing, setPlaying] = useState(false);
+  const wasPlaying = useRef(false);
   useEffect(() => {
     const a = createStormAudio();
     audio.current = a;
-    const off = a.onMuted(setMuted);
-    if (a.muted) queueMicrotask(() => setMuted(true)); // what the visitor chose last time
+    const off = a.onMuted(() => setPlaying(a.started && !a.muted));
     return () => {
       off();
       a.dispose();
@@ -83,12 +84,27 @@ export default function ArkJourneySection({ data, notInText, counter, sound }: {
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-ink to-transparent" />
         <button
           type="button"
-          aria-pressed={!muted}
-          onClick={() => audio.current?.setMuted(!muted)}
-          className="absolute bottom-6 right-6 z-10 flex items-center gap-2 text-[10px] uppercase tracking-[0.3em] text-paper/60 transition-colors hover:text-gold sm:right-10"
+          aria-pressed={playing}
+          // the same press also wakes the sound (a listener on the window), so note the state before it does
+          onPointerDown={() => (wasPlaying.current = playing)}
+          onKeyDown={() => (wasPlaying.current = playing)}
+          onClick={() => audio.current?.setMuted(wasPlaying.current)}
+          className={`absolute bottom-8 right-6 z-20 flex items-center gap-3 rounded-full border px-5 py-3 text-[11px] uppercase tracking-[0.28em] backdrop-blur-sm transition-colors sm:right-10 sm:text-xs ${
+            playing ? "border-gold/60 bg-ink/40 text-paper hover:border-gold" : "border-paper/40 bg-ink/40 text-paper/80 hover:border-gold hover:text-paper"
+          }`}
         >
-          <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${muted ? "border border-current" : "bg-gold"}`} />
-          {muted ? sound.off : sound.on}
+          <svg aria-hidden viewBox="0 0 24 24" className={`h-4 w-4 ${playing ? "text-gold" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" />
+            {playing ? (
+              <>
+                <path d="M15.5 9a4.2 4.2 0 0 1 0 6" />
+                <path d="M18 6.5a7.8 7.8 0 0 1 0 11" />
+              </>
+            ) : (
+              <path d="M16 9.5l5 5m0-5l-5 5" />
+            )}
+          </svg>
+          {playing ? sound.on : sound.off}
         </button>
       </div>
 

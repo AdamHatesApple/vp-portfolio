@@ -65,6 +65,8 @@ export function createStormAudio() {
     stormGain.connect(stormTone).connect(master);
     musicGain.connect(master);
     void load("storm").then((b) => stormGain && loop(b, stormGain));
+    // a second, heavier layer under the first; the two start at different points so the mix never repeats the same way
+    void load("storm-heavy").then((b) => stormGain && loop(b, stormGain));
     void load("music").then((b) => musicGain && loop(b, musicGain, false));
     for (let i = 0; i < THUNDERS; i++) void load(`thunder-${String(i + 1).padStart(2, "0")}`).then((b) => (thunders[i] = b));
     apply(0.6);

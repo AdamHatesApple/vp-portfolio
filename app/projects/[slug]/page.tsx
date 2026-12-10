@@ -3,7 +3,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import ScrollWords from "../../../components/motion/ScrollWords";
 import SplitReveal from "../../../components/motion/SplitReveal";
-import HorizontalGallery from "../../../components/sections/HorizontalGallery";
 import BreadcrumbJsonLd from "../../../components/seo/BreadcrumbJsonLd";
 import { sanityFetch } from "../../../sanity/lib/client";
 import { PROJECT_BY_SLUG_QUERY, PROJECTS_QUERY } from "../../../sanity/lib/queries";
@@ -119,29 +118,6 @@ export default async function ProjectPage(props: PageProps<"/projects/[slug]">) 
             <ScrollWords text={`“${project.quote}”`} className="font-serif text-4xl leading-[1.15] sm:text-6xl" />
           </div>
         </section>
-      )}
-
-      {!!project.highlights?.length && (
-        <section data-tone="paper" className="px-6 py-24 sm:px-10">
-          <div className="mx-auto max-w-5xl">
-            <p className="label">Highlights</p>
-            <ul className="mt-10 divide-y divide-[var(--line)] border-y border-line">
-              {project.highlights.map((h, i) => (
-                <li key={i} className="reveal flex gap-6 py-6 font-serif text-2xl leading-snug sm:text-3xl">
-                  <span className="pt-2 font-sans text-[11px] text-rubric">{String(i + 1).padStart(2, "0")}</span>
-                  {h}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
-      )}
-
-      {!!project.frameStudy?.length && (
-        <HorizontalGallery
-          label="Frame study"
-          items={project.frameStudy.map((f, i) => ({ key: String(i), title: f.label, caption: f.caption, imageUrl: f.imageUrl }))}
-        />
       )}
 
       {(!!project.processNotes?.length || !!project.credits?.length) && (

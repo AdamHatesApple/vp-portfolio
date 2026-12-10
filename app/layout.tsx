@@ -9,6 +9,9 @@ import Footer from "../components/site/Footer";
 import Header from "../components/site/Header";
 import RouteGate from "../components/site/RouteGate";
 import { getSettings } from "../sanity/lib/site";
+import { draftMode } from "next/headers";
+import { VisualEditing } from "next-sanity/visual-editing";
+import { SanityLive } from "../sanity/lib/live";
 
 // Display serif with Greek support, for headings and scripture
 const display = EB_Garamond({
@@ -74,6 +77,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const settings = await getSettings();
+  const { isEnabled: preview } = await draftMode();
 
   return (
     <html
@@ -97,6 +101,13 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <RouteGate hideOn={FULLSCREEN_APPS}>
           <Footer settings={settings} />
         </RouteGate>
+        {/* Only inside the Studio's Preview: live drafts, and click-to-edit on the page */}
+        {preview && (
+          <>
+            <SanityLive />
+            <VisualEditing />
+          </>
+        )}
       </body>
     </html>
   );

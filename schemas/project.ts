@@ -1,18 +1,30 @@
+import {PlayIcon} from '@sanity/icons'
 import {defineField, defineType, defineArrayMember} from 'sanity'
 
 export default defineType({
   name: 'project',
   title: 'Project',
   type: 'document',
+  icon: PlayIcon,
+  groups: [
+    {name: 'basic', title: '기본 정보', default: true},
+    {name: 'media', title: '대표 이미지'},
+    {name: 'story', title: '본문'},
+    {name: 'unused', title: '사이트에 안 나옴'},
+  ],
   fields: [
     defineField({
       name: 'title',
+      group: 'basic',
+      description: '작품 제목. Works 목록과 작품 페이지 맨 위에 크게 나옵니다.',
       title: 'Title',
       type: 'string',
       validation: (Rule) => Rule.required(),
     }),
     defineField({
       name: 'slug',
+      group: 'basic',
+      description: '주소 끝부분입니다. Generate를 누르면 제목에서 자동으로 만들어집니다. 발행 후에는 바꾸지 않는 것이 좋습니다.',
       title: 'Slug',
       type: 'slug',
       options: {
@@ -23,28 +35,38 @@ export default defineType({
     }),
     defineField({
       name: 'year',
+      group: 'basic',
+      description: '제작 연도. 목록 오른쪽과 작품 페이지 정보란에 나옵니다.',
       title: 'Year',
       type: 'string',
     }),
     defineField({
       name: 'role',
+      group: 'basic',
+      description: '맡은 역할. 작품 페이지 정보란에 나옵니다.',
       title: 'Role',
       type: 'string',
     }),
     defineField({
       name: 'description',
+      group: 'basic',
+      description: '짧은 소개. 작품 페이지 제목 바로 아래와 검색 결과에 나옵니다.',
       title: 'Short Description',
       type: 'text',
       rows: 3,
     }),
     defineField({
       name: 'coverImage',
+      group: 'media',
+      description: '대표 이미지. 작품 페이지 위쪽에 화면 가득 나옵니다. 가로로 긴 이미지를 권합니다.',
       title: 'Cover Image',
       type: 'image',
       options: {hotspot: true},
     }),
     defineField({
       name: 'coverVideo',
+      group: 'unused',
+      description: '지금 사이트에서는 쓰지 않습니다.',
       title: 'Cover Video',
       type: 'file',
       options: {
@@ -53,52 +75,70 @@ export default defineType({
     }),
     defineField({
       name: 'format',
+      group: 'basic',
+      description: '형식(예: Factional Documentary). 목록 오른쪽과 정보란에 나옵니다.',
       title: 'Format',
       type: 'string',
     }),
     defineField({
       name: 'pipeline',
+      group: 'basic',
+      description: '제작 방식. 작품 페이지 정보란에 나옵니다.',
       title: 'Pipeline',
       type: 'string',
     }),
     defineField({
       name: 'tools',
+      group: 'unused',
+      description: '페이지에는 나오지 않고 검색 엔진용 키워드로만 쓰입니다.',
       title: 'Tools / Focus',
       type: 'array',
       of: [defineArrayMember({type: 'string'})],
     }),
     defineField({
       name: 'overview',
+      group: 'story',
+      description: '01 Overview 단락.',
       title: 'Overview',
       type: 'text',
       rows: 5,
     }),
     defineField({
       name: 'contribution',
+      group: 'story',
+      description: '02 Contribution 단락.',
       title: 'Contribution',
       type: 'text',
       rows: 5,
     }),
     defineField({
       name: 'approach',
+      group: 'story',
+      description: '03 Approach 단락.',
       title: 'Approach',
       type: 'text',
       rows: 5,
     }),
     defineField({
       name: 'quote',
+      group: 'story',
+      description: '본문 뒤에 크게 나오는 인용구. 따옴표는 자동으로 붙습니다.',
       title: 'Quote',
       type: 'text',
       rows: 3,
     }),
     defineField({
       name: 'highlights',
+      group: 'unused',
+      description: '작품 페이지에서 뺐습니다. 내용은 보관만 됩니다.',
       title: 'Highlights',
       type: 'array',
       of: [defineArrayMember({type: 'string'})],
     }),
     defineField({
       name: 'frameStudy',
+      group: 'unused',
+      description: '작품 페이지에서 뺐습니다. 내용은 보관만 됩니다.',
       title: 'Frame Study',
       type: 'array',
       of: [
@@ -128,6 +168,8 @@ export default defineType({
     }),
     defineField({
       name: 'processNotes',
+      group: 'story',
+      description: 'Process notes 목록.',
       title: 'Process Notes',
       type: 'array',
       of: [
@@ -151,6 +193,8 @@ export default defineType({
     }),
     defineField({
       name: 'credits',
+      group: 'story',
+      description: 'Credits 목록.',
       title: 'Credits',
       type: 'array',
       of: [
@@ -173,28 +217,38 @@ export default defineType({
     }),
     defineField({
       name: 'boardPage',
+      group: 'unused',
+      description: '지금 사이트에서는 쓰지 않습니다.',
       title: 'Board Page',
       type: 'number',
       initialValue: 1,
     }),
     defineField({
       name: 'boardOrder',
+      group: 'unused',
+      description: '지금 사이트에서는 쓰지 않습니다.',
       title: 'Board Order',
       type: 'number',
       initialValue: 1,
     }),
     defineField({
       name: 'boardLabel',
+      group: 'unused',
+      description: '지금 사이트에서는 쓰지 않습니다.',
       title: 'Board Label',
       type: 'string',
     }),
     defineField({
       name: 'boardCaption',
+      group: 'unused',
+      description: '지금 사이트에서는 쓰지 않습니다.',
       title: 'Board Caption',
       type: 'string',
     }),
     defineField({
       name: 'publishedAt',
+      group: 'basic',
+      description: '목록 정렬에 쓰이는 날짜입니다.',
       title: 'Published At',
       type: 'datetime',
     }),

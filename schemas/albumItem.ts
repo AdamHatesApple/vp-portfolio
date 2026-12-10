@@ -1,9 +1,11 @@
+import {ImagesIcon} from '@sanity/icons'
 import {defineField, defineType} from 'sanity'
 
 export default defineType({
   name: 'albumItem',
   title: 'Album Item',
   type: 'document',
+  icon: ImagesIcon,
   fields: [
     defineField({
       name: 'title',

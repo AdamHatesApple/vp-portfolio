@@ -1,6 +1,7 @@
 'use client'
 
 import {defineConfig} from 'sanity'
+import {defineLocations, presentationTool} from 'sanity/presentation'
 import {structureTool} from 'sanity/structure'
 
 import {structure} from './sanity/structure'
@@ -15,6 +16,39 @@ import journalEntry from './schemas/journalEntry'
 import albumItem from './schemas/albumItem'
 import activityLog from './schemas/activityLog'
 
+// Where each kind of document shows on the site: these become "Used on" links above the form
+// and tell Preview which page to open.
+const locations = {
+  homePage: defineLocations({locations: [{title: 'Home', href: '/'}]}),
+  siteSettings: defineLocations({
+    message: '메뉴와 바닥글은 모든 페이지에 나옵니다.',
+    locations: [{title: 'Home', href: '/'}],
+  }),
+  page: defineLocations({
+    select: {title: 'title', slug: 'slug.current'},
+    resolve: (doc) => ({locations: doc?.slug ? [{title: doc.title || 'Page', href: `/${doc.slug}`}] : []}),
+  }),
+  project: defineLocations({
+    select: {title: 'title', slug: 'slug.current'},
+    resolve: (doc) => ({
+      locations: [
+        ...(doc?.slug ? [{title: doc.title || 'Work', href: `/projects/${doc.slug}`}] : []),
+        {title: 'Works', href: '/works'},
+      ],
+    }),
+  }),
+  journalEntry: defineLocations({
+    select: {title: 'title', slug: 'slug.current'},
+    resolve: (doc) => ({
+      locations: [
+        ...(doc?.slug ? [{title: doc.title || 'Entry', href: `/journal/${doc.slug}`}] : []),
+        {title: 'Journal', href: '/journal'},
+      ],
+    }),
+  }),
+  albumItem: defineLocations({locations: [{title: 'My Album', href: '/my-album'}]}),
+}
+
 const SINGLETON_TYPES = new Set(['homePage'])
 // Only one Site Settings document is used by the website; don't offer to create more.
 const NO_CREATE_TYPES = new Set(['homePage', 'siteSettings'])
@@ -28,7 +62,16 @@ export default defineConfig({
 
   basePath: '/studio',
 
-  plugins: [structureTool({structure})],
+  plugins: [
+    // "Preview": the site itself beside the form. Click a text or image on the page to open
+    // its field; what is typed shows on the page before it is published.
+    presentationTool({
+      title: 'Preview · 보면서 고치기',
+      previewUrl: {initial: '/', previewMode: {enable: '/api/draft-mode/enable'}},
+      resolve: {locations},
+    }),
+    structureTool({title: 'Content · 목록', structure}),
+  ],
 
   schema: {
     types: [

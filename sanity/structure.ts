@@ -1,3 +1,4 @@
+import {ClockIcon, CogIcon, ComposeIcon, DocumentsIcon, HomeIcon, ImagesIcon, PlayIcon} from '@sanity/icons'
 import type {StructureResolver} from 'sanity/structure'
 
 /**
@@ -6,21 +7,22 @@ import type {StructureResolver} from 'sanity/structure'
  */
 export const structure: StructureResolver = (S) =>
   S.list()
-    .title('Website')
+    .title('BTTB Movement')
     .items([
       S.listItem()
-        .title('Home Page')
+        .title('Home · 첫 화면')
+        .icon(HomeIcon)
         .id('homePage')
-        .child(S.document().schemaType('homePage').documentId('homePage').title('Home Page')),
+        .child(S.document().schemaType('homePage').documentId('homePage').title('Home · 첫 화면')),
+      S.documentTypeListItem('project').title('Works · 작품').icon(PlayIcon),
+      S.documentTypeListItem('journalEntry').title('Journal · 글').icon(ComposeIcon),
+      S.documentTypeListItem('albumItem').title('My Album · 사진').icon(ImagesIcon),
+      S.documentTypeListItem('page').title('Pages · 그 밖의 페이지').icon(DocumentsIcon),
+      S.divider(),
       S.listItem()
-        .title('Site Settings (menu, contact)')
+        .title('Site Settings · 메뉴, 연락처, 바닥글')
+        .icon(CogIcon)
         .id('siteSettings')
         .child(S.documentTypeList('siteSettings').title('Site Settings')),
-      S.divider(),
-      S.documentTypeListItem('page').title('Pages'),
-      S.documentTypeListItem('project').title('Works'),
-      S.documentTypeListItem('journalEntry').title('Journal'),
-      S.documentTypeListItem('albumItem').title('My Album'),
-      S.divider(),
-      S.documentTypeListItem('activityLog').title('Activity Log'),
+      S.documentTypeListItem('activityLog').title('Activity Log · 기록').icon(ClockIcon),
     ])

@@ -1,18 +1,30 @@
+import {ComposeIcon} from '@sanity/icons'
 import {defineField, defineType, defineArrayMember} from 'sanity'
 
 export default defineType({
   name: 'journalEntry',
   title: 'Journal Entry',
   type: 'document',
+  icon: ComposeIcon,
+  groups: [
+    {name: 'basic', title: '기본 정보', default: true},
+    {name: 'body', title: '본문'},
+    {name: 'media', title: '이미지'},
+    {name: 'unused', title: '사이트에 안 나옴'},
+  ],
   fields: [
     defineField({
       name: 'title',
+      group: 'basic',
+      description: '글 제목.',
       title: 'Title',
       type: 'string',
       validation: (Rule) => Rule.required(),
     }),
     defineField({
       name: 'slug',
+      group: 'basic',
+      description: '주소 끝부분입니다. Generate를 누르면 제목에서 자동으로 만들어집니다.',
       title: 'Slug',
       type: 'slug',
       options: {
@@ -23,6 +35,8 @@ export default defineType({
     }),
     defineField({
       name: 'kind',
+      group: 'basic',
+      description: '글의 종류. Journal 목록의 분류에 쓰입니다.',
       title: 'Kind',
       type: 'string',
       options: {
@@ -38,18 +52,24 @@ export default defineType({
     }),
     defineField({
       name: 'excerpt',
+      group: 'basic',
+      description: '목록 카드와 검색 결과에 나오는 짧은 요약.',
       title: 'Excerpt',
       type: 'text',
       rows: 3,
     }),
     defineField({
       name: 'coverImage',
+      group: 'media',
+      description: '대표 이미지. 목록 카드와 글 맨 위에 나옵니다.',
       title: 'Cover Image',
       type: 'image',
       options: {hotspot: true},
     }),
     defineField({
       name: 'coverVideo',
+      group: 'unused',
+      description: '지금 사이트에서는 쓰지 않습니다.',
       title: 'Cover Video',
       type: 'file',
       options: {
@@ -58,29 +78,39 @@ export default defineType({
     }),
     defineField({
       name: 'tags',
+      group: 'unused',
+      description: '지금 사이트에서는 쓰지 않습니다.',
       title: 'Tags',
       type: 'array',
       of: [defineArrayMember({type: 'string'})],
     }),
     defineField({
       name: 'intro',
+      group: 'body',
+      description: '글 맨 위의 도입 문단.',
       title: 'Intro',
       type: 'text',
       rows: 4,
     }),
     defineField({
       name: 'body',
+      group: 'body',
+      description: '본문. 제목, 인용, 이미지를 넣을 수 있습니다.',
       title: 'Body',
       type: 'blockContent',
     }),
     defineField({
       name: 'gallery',
+      group: 'media',
+      description: '글 아래에 나오는 이미지 모음.',
       title: 'Gallery',
       type: 'array',
       of: [defineArrayMember({type: 'image', options: {hotspot: true}})],
     }),
     defineField({
       name: 'publishedAt',
+      group: 'basic',
+      description: '발행 날짜. 목록 정렬에 쓰입니다.',
       title: 'Published At',
       type: 'datetime',
     }),

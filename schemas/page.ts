@@ -1,3 +1,4 @@
+import {DocumentIcon} from '@sanity/icons'
 import {defineField, defineType} from 'sanity'
 import {sectionsField} from './sections'
 
@@ -5,6 +6,7 @@ export default defineType({
   name: 'page',
   title: 'Page',
   type: 'document',
+  icon: DocumentIcon,
   fields: [
     defineField({name: 'title', title: 'Title', type: 'string', validation: (r) => r.required()}),
     defineField({

@@ -14,6 +14,7 @@ const MIX = { storm: 0.6, thunder: 0.9, music: 1 };
 type Level = { storm: number; outside: number; visible: boolean; gust: number };
 
 export function createStormAudio() {
+  let presence = 1;
   let ctx: AudioContext | null = null;
   let master: GainNode | null = null;
   let stormGain: GainNode | null = null;
@@ -117,7 +118,7 @@ export function createStormAudio() {
     if (!ctx || !master || !stormGain || !musicGain || !stormTone) return;
     const t = ctx.currentTime;
     const { storm, outside, visible, gust } = level;
-    master.gain.setTargetAtTime(muted || !visible ? 0 : 1, t, ease);
+    master.gain.setTargetAtTime(muted || !visible ? 0 : presence, t, ease);
     // inside the ark the storm is heard through the timber: quieter and dull
     stormGain.gain.setTargetAtTime(MIX.storm * storm * (0.16 + 0.74 * outside) * (0.85 + 0.3 * gust), t, ease);
     stormTone.frequency.setTargetAtTime(450 + 17500 * outside * outside, t, ease);
@@ -168,6 +169,12 @@ export function createStormAudio() {
       play(nextThunder(), 0.15 + Math.random() * 0.9, loud);
     },
     /** True once the visitor has pressed something and the browser lets sound play. */
+    /** How much of the screen the scene still holds (1 = all of it, 0 = scrolled away): the sound fades with it. */
+    setPresence(value: number) {
+      if (Math.abs(value - presence) < 0.01 && value !== 0 && value !== 1) return;
+      presence = value;
+      apply(0.45);
+    },
     get started() {
       return ctx !== null;
     },

@@ -41,6 +41,22 @@ export default function ArkJourneySection({ data, notInText, counter, sound }: {
       audio.current = null;
     };
   }, []);
+  // as the next (light) section rises over the scene the sound fades out, and comes back on the way up
+  useEffect(() => {
+    const onScroll = () => {
+      const el = ref.current;
+      if (!el) return;
+      const left = el.getBoundingClientRect().bottom / window.innerHeight; // 1 = the scene fills the screen, 0 = gone
+      audio.current?.setPresence(Math.min(Math.max((left - 0.2) / 0.75, 0), 1));
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, []);
   const markRef = useRef<HTMLDivElement>(null);
   const shadeRef = useRef<HTMLDivElement>(null);
   // set straight on the elements (scroll-linked animations in Motion can be offloaded to

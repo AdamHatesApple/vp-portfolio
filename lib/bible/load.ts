@@ -98,6 +98,26 @@ function hebrewGloss(e: StrongsEntry & { first?: string }, n: number) {
   return ((e.kjv || "").split(/[,;.]/)[0] ?? "").replace(/[×+]/g, "").replace(/\([^)]*\)/g, "").trim();
 }
 
+/** One lexicon entry in the shape the reader shows. */
+function entry(ot: boolean, n: number, e: StrongsEntry & { first?: string }, dist: Map<number, number[]>): LexEntry {
+  const b = ot ? undefined : bttbFor(e.lemma);
+  return { ...e, gloss: ot ? hebrewGloss(e, n) : shortGloss(e, n), ko: shortKo(n, b?.meaningKo), bttb: b && n !== 3588 ? { meaningEn: b.meaningEn, meaningKo: b.meaningKo, originEn: b.originEn, originKo: clean(b.originKo) } : undefined, dist: dist.get(n) ?? [] };
+}
+
+export type LookupEntry = LexEntry & { code: string; testament: "ot" | "nt" };
+/** A single Strong's entry by its code ("H4872", "G3475"), for cross-references inside definitions. */
+export async function loadEntry(code: string): Promise<LookupEntry | null> {
+  const m = /^([GH])(\d{1,4})$/.exec(code.toUpperCase());
+  if (!m) return null;
+  const ot = m[1] === "H";
+  const n = Number(m[2]);
+  const strongs = ot ? hebrewLexicon(await json<Record<string, HebrewEntry>>("strongs-hebrew.json")) : await json<Record<string, StrongsEntry>>("strongs-greek.json");
+  const e = strongs[n];
+  if (!e) return null;
+  const t = ot ? "ot" : "nt";
+  return { ...entry(ot, n, e, await distribution(t)), code: `${m[1]}${n}`, testament: t };
+}
+
 export async function loadChapter(book: Book, chapter: number): Promise<ChapterData | null> {
   const ot = book.testament === "ot";
   const data = await json<{ chapters: RawVerse[][] }>(`${dir(book)}/${book.code}.json`);
@@ -118,9 +138,7 @@ export async function loadChapter(book: Book, chapter: number): Promise<ChapterD
       }
       for (const n of w.s) {
         if (lex[n] || !strongs[n]) continue;
-        const e = strongs[n];
-        const b = ot ? undefined : bttbFor(e.lemma);
-        lex[n] = { ...e, gloss: ot ? hebrewGloss(e, n) : shortGloss(e, n), ko: shortKo(n, b?.meaningKo), bttb: b && n !== 3588 ? { meaningEn: b.meaningEn, meaningKo: b.meaningKo, originEn: b.originEn, originKo: clean(b.originKo) } : undefined, dist: dist.get(n) ?? [] };
+        lex[n] = entry(ot, n, strongs[n], dist);
       }
     }
   let notes: ChapterData["notes"] = null;

@@ -1,9 +1,8 @@
 """Build the Old Testament data for /bible from the Open Scriptures Hebrew Bible.
 
-Usage: python3 scripts/bible/build_wlc.py <morphhb dir> <HebrewLexicon dir>
+Usage: python3 scripts/bible/build_wlc.py <morphhb dir>
   morphhb:       https://github.com/openscriptures/morphhb (WLC text: public domain; OSHB morphology: CC BY 4.0)
-  HebrewLexicon: https://github.com/openscriptures/HebrewLexicon (Strong's Hebrew, corrected by OSHB: CC BY 4.0)
-Writes data/bible/wlc/<CODE>.json and data/bible/strongs-hebrew.json.
+Writes data/bible/wlc/<CODE>.json (the lexicon: build_strongs_hebrew.py).
 Each word: [text, [Strong's numbers], morphology code, prefix letters]. Hebrew versification (as in the WLC).
 """
 import json, pathlib, re, sys
@@ -13,7 +12,7 @@ NS = {"o": "http://www.bibletechnologies.net/2003/OSIS/namespace"}
 O = "{http://www.bibletechnologies.net/2003/OSIS/namespace}"
 BOOKS = ["Gen","Exod","Lev","Num","Deut","Josh","Judg","Ruth","1Sam","2Sam","1Kgs","2Kgs","1Chr","2Chr","Ezra","Neh","Esth","Job","Ps","Prov","Eccl","Song","Isa","Jer","Lam","Ezek","Dan","Hos","Joel","Amos","Obad","Jonah","Mic","Nah","Hab","Zeph","Hag","Zech","Mal"]
 
-morph_dir, lex_dir = map(pathlib.Path, sys.argv[1:3])
+morph_dir = pathlib.Path(sys.argv[1])
 root = pathlib.Path(__file__).resolve().parents[2] / "data/bible"
 (root / "wlc").mkdir(parents=True, exist_ok=True)
 
@@ -56,27 +55,5 @@ for code in BOOKS:
         chapters.append(verses)
     (root / "wlc" / f"{code}.json").write_text(json.dumps({"book": code, "chapters": chapters}, ensure_ascii=False, separators=(",", ":")))
 
-# Strong's Hebrew dictionary
-S = "{http://openscriptures.github.com/morphhb/namespace}"
-lex = {}
-for e in ET.parse(lex_dir / "HebrewStrong.xml").getroot().iter(S + "entry"):
-    n = int(e.get("id")[1:])
-    w = e.find(S + "w")
-    def text(tag):
-        el = e.find(S + tag)
-        return re.sub(r"\s+", " ", "".join(el.itertext())).strip() if el is not None else ""
-    meaning = e.find(S + "meaning")
-    defs = [re.sub(r"\s+", " ", "".join(d.itertext())).strip() for d in meaning.iter(S + "def")] if meaning is not None else []
-    lex[n] = {
-        "lemma": (w.text or "") if w is not None else "",
-        "translit": w.get("xlit", "") if w is not None else "",
-        "pron": w.get("pron", "") if w is not None else "",
-        "pos": w.get("pos", "") if w is not None else "",
-        "lang": w.get("{http://www.w3.org/XML/1998/namespace}lang", "") if w is not None else "",
-        "def": text("meaning"),
-        "first": defs[0] if defs else "",
-        "kjv": text("usage"),
-        "deriv": text("source"),
-    }
-(root / "strongs-hebrew.json").write_text(json.dumps(lex, ensure_ascii=False, separators=(",", ":")))
-print(total, "words;", len(lex), "lexicon entries")
+print(total, "words")
+# The Strong's Hebrew dictionary is built by build_strongs_hebrew.py.

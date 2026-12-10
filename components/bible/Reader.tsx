@@ -4,7 +4,7 @@ import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { booksOf } from "../../lib/bible/books";
-import type { ChapterData, Token } from "../../lib/bible/load";
+import type { ChapterData, LexEntry, LookupEntry, Token } from "../../lib/bible/load";
 import SplitReveal from "../motion/SplitReveal";
 import { useLens } from "./useLens";
 import { SITE_TEXT_DEFAULTS, fillText, type SiteText } from "../../sanity/siteTextFields";
@@ -212,7 +212,7 @@ export default function Reader(props: Props) {
           <aside className="hidden lg:block">
             <div className="sticky top-36">
               {word ? (
-                <WordCard word={word} lex={lex} codes={codes} count={count} at={at} onStep={step} bookIndex={book.index} showEn={showEn} showKo={showKo} onClose={() => setPick(null)} />
+                <WordCard key={`${pick?.v}-${pick?.i}`} word={word} lex={lex} codes={codes} count={count} at={at} onStep={step} bookIndex={book.index} showEn={showEn} showKo={showKo} onClose={() => setPick(null)} />
               ) : (
                 <div className="border-l border-line pl-6 text-sm leading-7 text-muted">
                   <p className="label">{text.readerWordStudy}</p>
@@ -390,18 +390,52 @@ function WordCard({
 }) {
   const { ot, lang, text } = useContext(Orig);
   const parse = codes[word.c];
-  const speak = (lemma: string) => {
-    if (!("speechSynthesis" in window)) return;
-    const u = new SpeechSynthesisUtterance(lemma);
-    u.lang = ot ? "he-IL" : "el-GR";
-    u.rate = 0.8;
-    const voice = window.speechSynthesis.getVoices().find((x) => x.lang.toLowerCase().startsWith(ot ? "he" : "el"));
-    if (voice) u.voice = voice;
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(u);
+  // dictionary entries opened from Strong's numbers inside a definition, newest last
+  const [trail, setTrail] = useState<string[]>([]);
+  const root = useRef<HTMLDivElement>(null);
+  const toTop = () => {
+    const sheet = root.current?.parentElement;
+    if (sheet && sheet.scrollHeight > sheet.clientHeight) sheet.scrollTo({ top: 0 });
+    else root.current?.scrollIntoView({ block: "nearest" });
   };
+  const open = (code: string) => {
+    setTrail((t) => [...t, code]);
+    toTop();
+  };
+  const back = () => {
+    setTrail((t) => t.slice(0, -1));
+    toTop();
+  };
+  if (trail.length) {
+    const prev = trail[trail.length - 2];
+    return (
+      <div ref={root} className="text-sm leading-7">
+        <div className="flex items-center justify-between gap-4">
+          <button type="button" onClick={back} aria-label="Back" className="flex items-center gap-2 rounded-full border border-line px-3 py-1 text-xs transition hover:border-rubric hover:text-rubric">
+            <span aria-hidden>←</span>
+            {prev ? (
+              <span className="font-mono text-[11px]">{prev}</span>
+            ) : (
+              <span lang={lang} style={greekFont} className="text-base leading-none">
+                {strip(word.t)}
+              </span>
+            )}
+          </button>
+          <button type="button" onClick={onClose} aria-label="Close word study" className="rounded-full border border-line px-3 py-1 text-xs transition hover:border-rubric">
+            ✕
+          </button>
+        </div>
+        {trail.length > 1 && (
+          <p className="mt-3 font-mono text-[10px] tracking-wider text-muted">
+            {trail.slice(0, -1).join(" → ")} → <span className="text-rubric">{trail[trail.length - 1]}</span>
+          </p>
+        )}
+        <Lookup key={trail[trail.length - 1]} code={trail[trail.length - 1]} current={bookIndex} pageOt={ot} showEn={showEn} showKo={showKo} onOpen={open} />
+      </div>
+    );
+  }
   return (
-    <div className="text-sm leading-7">
+    <div ref={root} className="text-sm leading-7">
       <div className="flex items-start justify-between gap-4">
         <div>
           <p lang={lang} style={greekFont} className="text-4xl leading-tight">
@@ -427,51 +461,7 @@ function WordCard({
       {word.s.map((n) => {
         const e = lex[n];
         if (!e) return null;
-        return (
-          <div key={n} className="mt-5 border-t border-line pt-4">
-            <div className="flex items-baseline justify-between gap-3">
-              <p lang={lang} style={greekFont} className="text-2xl">
-                {e.lemma}
-              </p>
-              <span className="font-mono text-[11px] text-muted">{ot ? "H" : "G"}{n}</span>
-            </div>
-            <p className="text-muted">
-              <i>{e.translit}</i>
-              {e.pron ? ` · ${e.pron}` : ""}
-              <button type="button" onClick={() => speak(e.lemma)} className="ml-3 text-xs text-rubric hover:underline" title={ot ? text.readerListenNoteHebrew : text.readerListenNoteGreek}>
-                ▶ {text.readerListen}
-              </button>
-            </p>
-            {e.bttb && (
-              <div className="mt-3 rounded-md bg-[color-mix(in_oklab,var(--color-gold)_12%,transparent)] p-3">
-                <p className="text-[10px] uppercase tracking-[0.24em] text-rubric">{text.readerBttbNote}</p>
-                {showKo && <p lang="ko">{e.bttb.meaningKo}</p>}
-                {showEn && <p>{e.bttb.meaningEn}</p>}
-                {showKo && e.bttb.originKo && (
-                  <p lang="ko" className="mt-1 text-muted">
-                    {e.bttb.originKo}
-                  </p>
-                )}
-                {showEn && e.bttb.originEn && <p className="mt-1 text-muted">{e.bttb.originEn}</p>}
-              </div>
-            )}
-            {e.full && (
-              <p className="mt-3 font-serif text-lg leading-7">{e.full}</p>
-            )}
-            <p className="mt-3">
-              <span className="text-[10px] uppercase tracking-[0.24em] text-muted">{text.readerStrong} · </span>
-              {e.def}
-            </p>
-            {e.kjv && (
-              <p className="mt-1 text-muted">
-                <span className="text-[10px] uppercase tracking-[0.24em]">{text.readerKjv} · </span>
-                {e.kjv}
-              </p>
-            )}
-            {e.deriv && <p className="mt-1 text-xs text-muted">{e.deriv}</p>}
-            {e.dist.length > 0 && <Distribution key={n} dist={e.dist} current={bookIndex} ot={ot} />}
-          </div>
-        );
+        return <EntryBody key={n} code={`${ot ? "H" : "G"}${n}`} e={e} hebrew={ot} current={bookIndex} showEn={showEn} showKo={showKo} onOpen={open} />;
       })}
       <div className="mt-5 flex items-center justify-between gap-3 border-t border-line pt-4 text-xs text-muted">
         <p>
@@ -491,6 +481,146 @@ function WordCard({
       </div>
     </div>
   );
+}
+
+/** Reads a word aloud with the browser's own Hebrew or Greek voice. */
+function speak(lemma: string, hebrew: boolean) {
+  if (!("speechSynthesis" in window)) return;
+  const u = new SpeechSynthesisUtterance(lemma);
+  u.lang = hebrew ? "he-IL" : "el-GR";
+  u.rate = 0.8;
+  const voice = window.speechSynthesis.getVoices().find((x) => x.lang.toLowerCase().startsWith(hebrew ? "he" : "el"));
+  if (voice) u.voice = voice;
+  window.speechSynthesis.cancel();
+  window.speechSynthesis.speak(u);
+}
+
+// Strong's numbering: Greek runs to G5624, Hebrew to H8674
+const MAX = { G: 5624, H: 8674 } as const;
+/** Dictionary text with every Strong's number ("H4872", "G922") turned into a link to that entry. */
+function Refs({ s, onOpen }: { s: string; onOpen: (code: string) => void }) {
+  const parts = s.split(/\b([GH]\d{1,4})\b/);
+  return (
+    <>
+      {parts.map((p, i) => {
+        if (i % 2 === 0) return p;
+        const n = Number(p.slice(1));
+        if (!n || n > MAX[p[0] as "G" | "H"]) return p;
+        return (
+          <button
+            key={i}
+            type="button"
+            onClick={() => onOpen(p)}
+            className="-mx-0.5 rounded px-0.5 font-mono text-[0.92em] text-rubric underline decoration-rubric/40 decoration-dotted underline-offset-4 transition hover:bg-[color-mix(in_oklab,var(--color-rubric)_10%,transparent)] hover:decoration-solid"
+          >
+            {p}
+          </button>
+        );
+      })}
+    </>
+  );
+}
+
+/** One Strong's entry: headword, pronunciation, definitions with linked cross-references, and where it occurs. */
+function EntryBody({ code, e, hebrew, current, showEn, showKo, onOpen, first = false }: { code: string; e: LexEntry; hebrew: boolean; current: number; showEn: boolean; showKo: boolean; onOpen: (code: string) => void; first?: boolean }) {
+  const { text } = useContext(Orig);
+  const font = { fontFamily: hebrew ? "var(--font-hebrew), serif" : "var(--font-greek-serif), serif" };
+  return (
+    <div className={first ? "mt-5" : "mt-5 border-t border-line pt-4"}>
+      <div className="flex items-baseline justify-between gap-3">
+        <p lang={hebrew ? "hbo" : "grc"} dir={hebrew ? "rtl" : "ltr"} style={font} className={first ? "text-4xl leading-tight" : "text-2xl"}>
+          {e.lemma}
+        </p>
+        <span className="font-mono text-[11px] text-muted">{code}</span>
+      </div>
+      <p className="text-muted">
+        <i>{e.translit}</i>
+        {e.pron ? ` · ${e.pron}` : ""}
+        <button type="button" onClick={() => speak(e.lemma, hebrew)} className="ml-3 text-xs text-rubric hover:underline" title={hebrew ? text.readerListenNoteHebrew : text.readerListenNoteGreek}>
+          ▶ {text.readerListen}
+        </button>
+      </p>
+      {e.bttb && (
+        <div className="mt-3 rounded-md bg-[color-mix(in_oklab,var(--color-gold)_12%,transparent)] p-3">
+          <p className="text-[10px] uppercase tracking-[0.24em] text-rubric">{text.readerBttbNote}</p>
+          {showKo && <p lang="ko">{e.bttb.meaningKo}</p>}
+          {showEn && <p>{e.bttb.meaningEn}</p>}
+          {showKo && e.bttb.originKo && (
+            <p lang="ko" className="mt-1 text-muted">
+              {e.bttb.originKo}
+            </p>
+          )}
+          {showEn && e.bttb.originEn && <p className="mt-1 text-muted">{e.bttb.originEn}</p>}
+        </div>
+      )}
+      {e.full && (
+        <p className="mt-3 font-serif text-lg leading-7">
+          <Refs s={e.full} onOpen={onOpen} />
+        </p>
+      )}
+      {e.def && (
+        <p className="mt-3">
+          <span className="text-[10px] uppercase tracking-[0.24em] text-muted">{text.readerStrong} · </span>
+          <Refs s={e.def} onOpen={onOpen} />
+        </p>
+      )}
+      {e.kjv && (
+        <p className="mt-1 text-muted">
+          <span className="text-[10px] uppercase tracking-[0.24em]">{text.readerKjv} · </span>
+          <Refs s={e.kjv} onOpen={onOpen} />
+        </p>
+      )}
+      {e.deriv && (
+        <p className="mt-1 text-xs text-muted">
+          <Refs s={e.deriv} onOpen={onOpen} />
+        </p>
+      )}
+      {e.dist.some((c) => c > 0) && <Distribution dist={e.dist} current={current} ot={hebrew} />}
+    </div>
+  );
+}
+
+/** Entries fetched once per visit, shared by the column and the sheet. */
+const lookups = new Map<string, Promise<LookupEntry | null>>();
+function fetchEntry(code: string) {
+  if (!lookups.has(code))
+    lookups.set(
+      code,
+      fetch(`/api/strongs/${code}`)
+        .then((r) => (r.ok ? (r.json() as Promise<LookupEntry>) : null))
+        .catch(() => {
+          lookups.delete(code);
+          return null;
+        }),
+    );
+  return lookups.get(code)!;
+}
+
+/** A dictionary entry opened from a cross-reference, in the same style as the word's own entry. */
+function Lookup({ code, current, pageOt, showEn, showKo, onOpen }: { code: string; current: number; pageOt: boolean; showEn: boolean; showKo: boolean; onOpen: (code: string) => void }) {
+  const { text } = useContext(Orig);
+  const [state, setState] = useState<{ entry: LookupEntry | null; done: boolean }>({ entry: null, done: false });
+  useEffect(() => {
+    let live = true;
+    fetchEntry(code).then((entry) => live && setState({ entry, done: true }));
+    return () => {
+      live = false;
+    };
+  }, [code]);
+  if (!state.done)
+    return (
+      <div aria-busy className="mt-5 animate-pulse space-y-3">
+        <div className="h-9 w-1/3 rounded bg-[color-mix(in_oklab,var(--fg)_10%,transparent)]" />
+        <div className="h-3 w-2/3 rounded bg-[color-mix(in_oklab,var(--fg)_8%,transparent)]" />
+        <div className="h-3 w-full rounded bg-[color-mix(in_oklab,var(--fg)_8%,transparent)]" />
+        <div className="h-3 w-5/6 rounded bg-[color-mix(in_oklab,var(--fg)_8%,transparent)]" />
+      </div>
+    );
+  if (!state.entry) return <p className="mt-5 text-muted">{text.readerLookupError}</p>;
+  const e = state.entry;
+  const hebrew = e.testament === "ot";
+  // the bars mark this page's book only when the entry is from the same testament
+  return <EntryBody code={e.code} e={e} hebrew={hebrew} current={hebrew === pageOt ? current : -1} showEn={showEn} showKo={showKo} onOpen={onOpen} first />;
 }
 
 /** Gold-leaf initial on a rubric panel, the size of two lines of text. */
@@ -561,7 +691,8 @@ function Distribution({ dist, current, ot }: { dist: number[]; current: number; 
         ))}
       </div>
       <p className="mt-2 text-xs text-muted">
-        {BOOKS[current].en}: {dist[current]} · {fill(ot ? text.readerDistTotalOt : text.readerDistTotalNt, total.toLocaleString("en"))}
+        {BOOKS[current] ? `${BOOKS[current].en}: ${dist[current]} · ` : ""}
+        {fill(ot ? text.readerDistTotalOt : text.readerDistTotalNt, total.toLocaleString("en"))}
       </p>
     </div>
   );

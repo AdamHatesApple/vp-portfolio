@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { AnimatePresence, motion, useMotionValue, useSpring } from "motion/react";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { sizedImage } from "../../sanity/lib/site";
 
 export type WorkRow = {
@@ -15,34 +16,75 @@ export type WorkRow = {
   imageUrl?: string;
 };
 
+type Entering = { title: string; left: number; top: number; width: number; font: string; size: string; line: string; ox: number; oy: number };
+
+const GOLD = "#d9a441";
+
 /**
- * Index-style list. On a mouse, hovering a row shows its image next to the cursor.
+ * Index-style list. On a mouse, hovering a title rims its letters with gold and
+ * enlarges it; a click flies into the title, and the work opens from inside it.
  * On touch screens the image is shown inline above each title.
  */
 export default function WorksIndexList({ items }: { items: WorkRow[] }) {
-  const [active, setActive] = useState<string | null>(null);
-  const x = useMotionValue(0);
-  const y = useMotionValue(0);
-  const sx = useSpring(x, { stiffness: 160, damping: 20 });
-  const sy = useSpring(y, { stiffness: 160, damping: 20 });
-  const current = items.find((i) => i._id === active);
+  const router = useRouter();
+  const [entering, setEntering] = useState<Entering | null>(null);
+  const flyRef = useRef<HTMLSpanElement>(null);
+  const veilRef = useRef<HTMLDivElement>(null);
+  const hrefRef = useRef("");
+
+  useEffect(() => {
+    if (!entering) return;
+    const fly = flyRef.current;
+    const veil = veilRef.current;
+    if (!fly || !veil) return;
+    const ease = "cubic-bezier(0.7, 0, 0.84, 0)";
+    const zoom = fly.animate([{ transform: "scale(1)" }, { transform: "scale(46)" }], { duration: 850, easing: ease, fill: "forwards" });
+    veil.animate([{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }], { duration: 850, easing: "ease-in", fill: "forwards" });
+    let alive = true;
+    zoom.finished.then(() => alive && router.push(hrefRef.current)).catch(() => {});
+    // if the page never changes (a failed navigation), give the list back
+    const giveUp = window.setTimeout(() => setEntering(null), 6000);
+    return () => {
+      alive = false;
+      window.clearTimeout(giveUp);
+    };
+  }, [entering, router]);
+
+  const enter = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const el = e.currentTarget.querySelector<HTMLElement>("[data-title]");
+    if (!el) return;
+    e.preventDefault();
+    const r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    // the title is already enlarged under the pointer: start the flight at that size
+    const grown = el.offsetWidth ? r.width / el.offsetWidth : 1;
+    const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    hrefRef.current = href;
+    router.prefetch(href);
+    setEntering({
+      title: el.textContent || "",
+      left: r.left,
+      top: r.top,
+      width: r.width,
+      font: cs.fontFamily,
+      size: `${parseFloat(cs.fontSize) * grown}px`,
+      line: `${parseFloat(cs.lineHeight) * grown}px`,
+      // fly into the letter under the pointer; from the keyboard, into the first letters
+      ox: inside ? e.clientX - r.left : Math.min(r.width * 0.2, 120),
+      oy: inside ? e.clientY - r.top : r.height / 2,
+    });
+  };
 
   return (
-    <div
-      className="relative"
-      onPointerMove={(e) => {
-        x.set(e.clientX);
-        y.set(e.clientY);
-      }}
-      onPointerLeave={() => setActive(null)}
-    >
+    <div className="relative">
       <ul className="border-t border-line">
         {items.map((item, i) => (
           <li key={item._id} className="reveal border-b border-line">
             <Link
               href={`/projects/${item.slug}`}
-              data-cursor="View"
-              onPointerEnter={(e) => e.pointerType === "mouse" && setActive(item._id)}
+              onClick={(e) => enter(e, `/projects/${item.slug}`)}
               className="group grid grid-cols-[auto_1fr] items-baseline gap-x-6 gap-y-3 py-8 sm:grid-cols-[4rem_1fr_auto] sm:py-10"
             >
               <span className="text-[11px] tracking-[0.2em] text-gold">{String(i + 1).padStart(2, "0")}</span>
@@ -55,7 +97,11 @@ export default function WorksIndexList({ items }: { items: WorkRow[] }) {
                   className="col-span-2 col-start-1 row-start-1 mb-2 aspect-[16/10] w-full object-cover sm:hidden"
                 />
               )}
-              <span className="font-serif text-3xl leading-tight transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-3 group-hover:text-rubric sm:text-5xl lg:text-6xl">
+              <span
+                data-title
+                className="works-title origin-left font-serif text-3xl leading-tight sm:text-5xl lg:text-6xl"
+                style={{ visibility: entering?.title === item.title ? "hidden" : undefined }}
+              >
                 {item.title}
               </span>
               <span className="col-start-2 text-[11px] uppercase tracking-[0.24em] text-muted sm:col-start-3 sm:text-right">
@@ -66,33 +112,49 @@ export default function WorksIndexList({ items }: { items: WorkRow[] }) {
         ))}
       </ul>
 
-      <AnimatePresence>
-        {current?.imageUrl && (
-          <motion.div
-            key="preview"
-            aria-hidden
-            className="pointer-events-none fixed left-0 top-0 z-[80] hidden w-[22rem] -translate-x-1/2 -translate-y-1/2 overflow-hidden sm:block"
-            style={{ x: sx, y: sy }}
-            initial={{ opacity: 0, scale: 0.85, rotate: -4 }}
-            animate={{ opacity: 1, scale: 1, rotate: 0 }}
-            exit={{ opacity: 0, scale: 0.85 }}
-            transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+      {entering && createPortal(
+        <div aria-hidden className="pointer-events-none fixed inset-0 z-[90] overflow-hidden">
+          <span
+            ref={flyRef}
+            className="absolute block whitespace-nowrap will-change-transform"
+            style={{
+              left: entering.left,
+              top: entering.top,
+              width: entering.width,
+              fontFamily: entering.font,
+              fontSize: entering.size,
+              lineHeight: entering.line,
+              color: "var(--color-paper)",
+              WebkitTextStroke: `1.4px ${GOLD}`,
+              paintOrder: "stroke fill",
+              transformOrigin: `${entering.ox}px ${entering.oy}px`,
+            }}
           >
-            <AnimatePresence mode="popLayout" initial={false}>
-              <motion.img
-                key={current._id}
-                src={sizedImage(current.imageUrl, 900)}
-                alt=""
-                className="aspect-[4/5] w-full object-cover"
-                initial={{ clipPath: "inset(100% 0 0 0)" }}
-                animate={{ clipPath: "inset(0% 0 0 0)" }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-              />
-            </AnimatePresence>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            {entering.title}
+          </span>
+          <div ref={veilRef} className="absolute inset-0 bg-ink opacity-0" />
+        </div>,
+        document.body,
+      )}
+
+      <style>{`
+        .works-title {
+          display: inline-block;
+          paint-order: stroke fill;
+          -webkit-text-stroke: 0 ${GOLD};
+          transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1), -webkit-text-stroke-width 0.4s ease, text-shadow 0.6s ease;
+        }
+        @media (hover: hover) {
+          a:hover .works-title, a:focus-visible .works-title {
+            transform: scale(1.14);
+            -webkit-text-stroke-width: 1.4px;
+            text-shadow: 0 0 28px rgba(217, 164, 65, 0.35);
+          }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .works-title { transition: none; }
+        }
+      `}</style>
     </div>
   );
 }

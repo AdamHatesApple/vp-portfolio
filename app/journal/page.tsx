@@ -6,14 +6,14 @@ import PageIntro from "../../components/site/PageIntro";
 import { sanityFetch } from "../../sanity/lib/client";
 import { JOURNAL_ENTRIES_QUERY } from "../../sanity/lib/queries";
 import type { JournalListItem } from "../../sanity/lib/types";
+import { getPlainSiteText, getSiteText } from "../../sanity/lib/siteText";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Journal",
-  description: "My Logos: essays, notes and reflections from BTTB MOVEMENT.",
-  alternates: { canonical: "/journal" },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const text = await getPlainSiteText();
+  return { title: text.metaJournalTitle, description: text.metaJournalDescription, alternates: { canonical: "/journal" } };
+}
 
 export default async function JournalPage() {
   let entries: JournalListItem[] = [];
@@ -22,6 +22,7 @@ export default async function JournalPage() {
   } catch (error) {
     console.error("[journal] fetch failed", error);
   }
+  const text = await getSiteText();
   const [featured, ...rest] = entries;
 
   return (
@@ -32,18 +33,18 @@ export default async function JournalPage() {
           { name: "Journal", url: "https://bttbmovement.com/journal" },
         ]}
       />
-      <PageIntro label="My Logos" title="Journal" intro="Essays, notes and reflections written on the way back to the Bible." tone="paper" />
+      <PageIntro label={text.journalLabel} title={text.journalTitle} intro={text.journalIntro} tone="paper" />
       <section data-tone="paper" className="px-6 pb-32 sm:px-10">
         <div className="mx-auto max-w-7xl space-y-24">
           {featured ? (
             <div className="grid gap-10 lg:grid-cols-[1.4fr_1fr] lg:items-end">
               <JournalCard entry={featured} large />
-              <p className="label lg:mb-4">Latest entry</p>
+              <p className="label lg:mb-4">{text.journalLatest}</p>
             </div>
           ) : (
-            <p className="text-muted">Entries will appear here once published in the Studio.</p>
+            <p className="text-muted">{text.journalEmpty}</p>
           )}
-          {rest.length > 0 && <JournalBrowser entries={rest} />}
+          {rest.length > 0 && <JournalBrowser entries={rest} allLabel={text.journalAll} />}
         </div>
       </section>
     </main>

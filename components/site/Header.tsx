@@ -5,16 +5,18 @@ import { AnimatePresence, motion, useMotionValueEvent, useScroll } from "motion/
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import SmartLink from "./SmartLink";
+import type { SiteText } from "../../sanity/siteTextFields";
 
 type Props = {
   siteTitle: string;
   navigation: Array<{ label: string; href: string }>;
+  text: SiteText;
   email: string;
 };
 
 const ease = [0.16, 1, 0.3, 1] as const;
 
-export default function Header({ siteTitle, navigation, email }: Props) {
+export default function Header({ siteTitle, navigation, email, text }: Props) {
   const pathname = usePathname();
   // The menu is tied to the page it was opened on, so navigating closes it.
   const [openOn, setOpenOn] = useState<string | null>(null);
@@ -47,7 +49,7 @@ export default function Header({ siteTitle, navigation, email }: Props) {
       >
         <div className="flex items-center justify-between px-5 py-5 sm:px-10 sm:py-7">
           <Link href="/" className="font-serif text-xl tracking-[0.02em] sm:text-2xl" aria-label={`${siteTitle} home`}>
-            BTTB<span className="text-gold">.</span>
+            {text.logoText}<span className="text-gold">.</span>
           </Link>
 
           <nav className="hidden items-center gap-8 lg:flex" aria-label="Main">
@@ -77,7 +79,7 @@ export default function Header({ siteTitle, navigation, email }: Props) {
             aria-controls="site-menu"
             className="flex items-center gap-3 text-[11px] uppercase tracking-[0.28em] lg:hidden"
           >
-            {open ? "Close" : "Menu"}
+            {open ? text.menuClose : text.menuOpen}
             <span className="relative block h-3 w-6">
               <span className={`absolute left-0 top-0 h-px w-full bg-current transition-transform duration-500 ${open ? "translate-y-1.5 rotate-45" : ""}`} />
               <span className={`absolute bottom-0 left-0 h-px w-full bg-current transition-transform duration-500 ${open ? "-translate-y-1.5 -rotate-45" : ""}`} />
@@ -98,7 +100,7 @@ export default function Header({ siteTitle, navigation, email }: Props) {
           >
             <nav aria-label="Mobile">
               <ul className="space-y-2">
-                {[{ label: "Home", href: "/" }, ...navigation].map((item, i) => (
+                {[{ label: text.menuHome, href: "/" }, ...navigation].map((item, i) => (
                   <li key={item.href + item.label} className="overflow-hidden">
                     <motion.div
                       initial={{ y: "110%" }}
@@ -121,7 +123,7 @@ export default function Header({ siteTitle, navigation, email }: Props) {
               transition={{ delay: 0.6 }}
             >
               <a href={`mailto:${email}`}>{email}</a>
-              <span className="font-serif text-base normal-case tracking-normal text-gold">Soli Deo Gloria</span>
+              <span className="font-serif text-base normal-case tracking-normal text-gold">{text.motto}</span>
             </motion.div>
           </motion.div>
         )}

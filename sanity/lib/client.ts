@@ -13,6 +13,9 @@ const CLICK_TO_EDIT = new Set([
   'boardCaption', 'boardLabel',
 ])
 
+// Documents that hold nothing but wording: every field is click-to-edit
+const TEXT_DOCUMENTS = new Set(['siteText', 'templeJourney', 'dailyVerses'])
+
 export const client = createClient({
   projectId,
   dataset,
@@ -22,7 +25,9 @@ export const client = createClient({
     studioUrl: '/studio',
     filter: (props) => {
       const last = props.sourcePath.at(-1)
-      return typeof last === 'string' && CLICK_TO_EDIT.has(last) && props.filterDefault(props)
+      if (typeof last !== 'string' || last === 'stop' || last === 'ref') return false
+      const wholeDoc = TEXT_DOCUMENTS.has(props.sourceDocument._type)
+      return (wholeDoc || CLICK_TO_EDIT.has(last)) && props.filterDefault(props)
     },
   },
 })

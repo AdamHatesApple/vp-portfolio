@@ -30,6 +30,8 @@ type VisionCosmosCopy = {
   navigationLabel?: string;
   previousLabel?: string;
   nextLabel?: string;
+  frameName?: string;
+  cardBack?: string;
 };
 
 type VisionCosmosProps = {
@@ -320,8 +322,8 @@ function formatYear(value?: string) {
   }
 }
 
-function defaultTitle(index: number) {
-  return `Album Frame ${String(index + 1).padStart(3, "0")}`;
+function defaultTitle(index: number, name = "Album Frame") {
+  return `${name} ${String(index + 1).padStart(3, "0")}`;
 }
 
 function getPageButtons(currentPage: number, pageCount: number) {
@@ -705,7 +707,7 @@ export default function VisionCosmos({ entries, copy }: VisionCosmosProps) {
                   setShowAtlas(false);
                 }}
                 aria-label={`Select image ${
-                  entry.title ?? defaultTitle(globalIndex)
+                  entry.title ?? defaultTitle(globalIndex, copy?.frameName)
                 }`}
                 className="absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer"
                 style={{
@@ -754,7 +756,7 @@ export default function VisionCosmos({ entries, copy }: VisionCosmosProps) {
                         <div className="space-y-2">
                           <div className="h-px w-full bg-zinc-300" />
                           <p className="text-[11px] uppercase tracking-[0.24em] text-zinc-500">
-                            Reverse side / matte card
+                            {copy?.cardBack || "Reverse side / matte card"}
                           </p>
                         </div>
                       </div>
@@ -773,7 +775,7 @@ export default function VisionCosmos({ entries, copy }: VisionCosmosProps) {
                       {entry.imageUrl ? (
                         <img
                           src={entry.imageUrl}
-                          alt={entry.title || defaultTitle(globalIndex)}
+                          alt={entry.title || defaultTitle(globalIndex, copy?.frameName)}
                           loading={isActive ? "eager" : "lazy"}
                           onLoad={(event) => {
                             const img = event.currentTarget;
@@ -836,7 +838,7 @@ export default function VisionCosmos({ entries, copy }: VisionCosmosProps) {
 
             <div className="space-y-3">
               <h3 className="max-w-[12ch] text-4xl font-semibold leading-[0.95] text-zinc-100 sm:text-5xl">
-                {activeEntry.title ?? defaultTitle(activeIndex)}
+                {activeEntry.title ?? defaultTitle(activeIndex, copy?.frameName)}
               </h3>
 
               {activeEntry.note ? (

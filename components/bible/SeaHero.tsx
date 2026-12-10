@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { DAILY, todayIndex } from "./daily";
+import type { SiteText } from "../../sanity/siteTextFields";
 
 /**
  * The /bible opening: a sea made of the letters of Exodus 14:21–22, Hebrew on the left
@@ -424,7 +425,9 @@ function buildAtlas(hebrew: string, greek: string) {
   return c;
 }
 
-export default function SeaHero() {
+export type VerseWording = { ref: string; refKo?: string | null; kjv?: string | null; ko?: string | null };
+
+export default function SeaHero({ text, verses }: { text: SiteText; verses: VerseWording[] }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [opened, setOpened] = useState(false);
   const [idx, setIdx] = useState<number | null>(null);
@@ -914,7 +917,10 @@ export default function SeaHero() {
     };
   }, []);
 
-  const v = idx === null ? null : DAILY[idx];
+  const base = idx === null ? null : DAILY[idx];
+  // wording from the Studio ("Word for today"), where the editor changed it
+  const edit = base ? verses.find((x) => x.ref.replace(/[\u200b-\u200f\u2060-\u2064\ufeff\u{e0000}-\u{e007f}]/gu, "") === base.ref.en) : null;
+  const v = base && { ...base, kjv: edit?.kjv || base.kjv, ko: edit?.ko || base.ko, ref: { en: base.ref.en, ko: edit?.refKo || base.ref.ko } };
   return (
     <section data-tone="ink" className="relative h-[100svh] min-h-[600px] overflow-hidden bg-[#03080c]" aria-label="The waters divided">
       <div ref={hostRef} className="absolute inset-0 cursor-pointer" aria-hidden />
@@ -944,10 +950,10 @@ export default function SeaHero() {
           </p>
         </div>
         <div className={`transition-opacity duration-1000 ${opened ? "opacity-0" : "opacity-100"}`}>
-          <p className="mt-4 font-serif text-lg italic text-paper/70 sm:text-xl">and the waters were divided · Exodus 14:21 · Hebrew and Septuagint</p>
-          <p className="mt-8 text-[11px] uppercase tracking-[0.35em] text-paper/50">Move to stir the waves · press to divide the sea</p>
+          <p className="mt-4 font-serif text-lg italic text-paper/70 sm:text-xl">{text.seaCaption}</p>
+          <p className="mt-8 text-[11px] uppercase tracking-[0.35em] text-paper/50">{text.seaHint}</p>
           <p lang="ko" className="mt-2 text-xs text-paper/45">
-            움직이면 파도가 일고, 누르면 바다가 갈라집니다
+            {text.seaHintKo}
           </p>
         </div>
       </div>
@@ -957,7 +963,7 @@ export default function SeaHero() {
         {v && (
           <div className="mx-auto w-full max-w-4xl">
             <p className={`label justify-center !text-paper/60 transition-opacity duration-700 ${opened ? "opacity-100 delay-[1500ms]" : "opacity-0"}`}>
-              Word for today · <span lang="ko">오늘의 말씀</span>
+              {text.todayLabel} · <span lang="ko">{text.todayLabelKo}</span>
             </p>
             {/* the sea's letters land exactly on this line; without WebGL the line itself shows */}
             <p
@@ -979,10 +985,10 @@ export default function SeaHero() {
                   {v.ref.en} · <span lang="ko">{v.ref.ko}</span>
                 </span>
                 <Link href={v.href} tabIndex={live && opened ? 0 : -1} className="rounded-full bg-paper px-4 py-2 text-ink transition hover:bg-gold">
-                  Read · 읽기 →
+                  {text.seaRead} →
                 </Link>
                 <a href="#books" tabIndex={live && opened ? 0 : -1} className="rounded-full border border-paper/30 px-4 py-2 text-paper transition hover:border-gold hover:text-gold">
-                  All 66 books · 성경 전체 ↓
+                  {text.seaAllBooks} ↓
                 </a>
                 <button
                   type="button"
@@ -990,7 +996,7 @@ export default function SeaHero() {
                   onClick={() => resetRef.current()}
                   className="rounded-full border border-paper/30 px-4 py-2 text-paper/80 transition hover:border-gold hover:text-gold"
                 >
-                  Reset · 처음으로 ↺
+                  {text.seaReset} ↺
                 </button>
               </div>
             </div>

@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import JournalCard, { type JournalCardData } from "./JournalCard";
 
 /** Journal grid with animated filtering by kind (essay, note, photo, video). */
-export default function JournalBrowser({ entries }: { entries: JournalCardData[] }) {
+export default function JournalBrowser({ entries, allLabel }: { entries: JournalCardData[]; allLabel: string }) {
   const kinds = useMemo(() => Array.from(new Set(entries.map((e) => e.kind).filter(Boolean))) as string[], [entries]);
   const [kind, setKind] = useState<string | null>(null);
   const shown = kind ? entries.filter((e) => e.kind === kind) : entries;
@@ -24,7 +24,7 @@ export default function JournalBrowser({ entries }: { entries: JournalCardData[]
                 kind === k ? "border-rubric bg-rubric text-paper" : "border-line hover:border-[var(--fg)]"
               }`}
             >
-              {k ?? "All"}
+              {k ?? allLabel}
             </button>
           ))}
         </div>

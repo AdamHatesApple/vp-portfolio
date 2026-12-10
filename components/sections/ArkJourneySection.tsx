@@ -14,7 +14,7 @@ const ease = [0.16, 1, 0.3, 1] as const;
  * Scroll story through Noah's Ark. The 3D scene stays pinned while each
  * chapter scrolls past; the camera moves to that chapter's stop.
  */
-export default function ArkJourneySection({ data }: { data: ArkJourneySectionData }) {
+export default function ArkJourneySection({ data, notInText }: { data: ArkJourneySectionData; notInText: string }) {
   const chapters = (data.chapters || []).filter((c) => c?.title);
   const stops = chapters.map((c) => (STOP_IDS.includes(c.stop as StopId) ? (c.stop as StopId) : "sail"));
   const ref = useRef<HTMLElement>(null);
@@ -110,7 +110,7 @@ export default function ArkJourneySection({ data }: { data: ArkJourneySectionDat
                 )}
                 {c.note && (
                   <p className="mt-6 max-w-md text-xs leading-6 text-muted/80">
-                    <span className="mr-2 font-mono uppercase tracking-[0.2em] text-gold/80">Not in the text</span>
+                    <span className="mr-2 font-mono uppercase tracking-[0.2em] text-gold/80">{notInText}</span>
                     {c.note}
                   </p>
                 )}

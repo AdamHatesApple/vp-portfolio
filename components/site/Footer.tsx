@@ -1,12 +1,13 @@
 import Link from "next/link";
 import type { Settings } from "../../sanity/lib/site";
 import SmartLink from "./SmartLink";
+import type { SiteText } from "../../sanity/siteTextFields";
 
 function instagramUrl(handle: string) {
   return `https://www.instagram.com/${handle.replace(/^@/, "")}/`;
 }
 
-export default function Footer({ settings }: { settings: Settings }) {
+export default function Footer({ settings, text }: { settings: Settings; text: SiteText }) {
   const phrase = `${settings.tagline} · `;
   return (
     <footer data-tone="ink" className="relative overflow-hidden border-t border-line pt-20">
@@ -26,7 +27,7 @@ export default function Footer({ settings }: { settings: Settings }) {
           <p className="mt-4 max-w-sm text-sm leading-7 text-muted">{settings.footerNote || settings.seoDescription}</p>
         </div>
         <div>
-          <p className="label">Explore</p>
+          <p className="label">{text.footerExplore}</p>
           <ul className="mt-6 space-y-3 text-sm">
             {settings.navigation.map((item) => (
               <li key={item.href + item.label}>
@@ -36,7 +37,7 @@ export default function Footer({ settings }: { settings: Settings }) {
           </ul>
         </div>
         <div>
-          <p className="label">Contact</p>
+          <p className="label">{text.footerContact}</p>
           <ul className="mt-6 space-y-3 text-sm">
             <li><a className="transition-colors hover:text-rubric" href={`mailto:${settings.email}`}>{settings.email}</a></li>
             {[settings.instagramPrimary, settings.instagramSecondary].filter(Boolean).map((h) => (
@@ -50,9 +51,9 @@ export default function Footer({ settings }: { settings: Settings }) {
         <span>
           © {new Date().getFullYear()} {settings.siteTitle}
           {/* the way in for the site's editor (Sanity Studio) */}
-          <Link href="/studio" prefetch={false} className="ml-5 transition-colors hover:text-rubric">Admin</Link>
+          <Link href="/studio" prefetch={false} className="ml-5 transition-colors hover:text-rubric">{text.footerAdmin}</Link>
         </span>
-        <span className="font-serif text-sm normal-case tracking-normal text-gold">Soli Deo Gloria</span>
+        <span className="font-serif text-sm normal-case tracking-normal text-gold">{text.motto}</span>
       </div>
     </footer>
   );

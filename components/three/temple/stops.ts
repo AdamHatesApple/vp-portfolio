@@ -50,3 +50,5 @@ export const TEMPLE_STOPS: Record<TempleStopId, TempleStop> = {
   ark: { pos: [-30.4, 2.9, 0.5], look: [-35, 1.7, 0], fov: 60, peel: 0, inside: 1, glory: 1 },
   cloud: { pos: [120, 22, -84], look: [-25, 34, 0], fov: 40, peel: 0, inside: 0, night: 1 },
 };
+
+export const TEMPLE_STOP_IDS = Object.keys(TEMPLE_STOPS) as TempleStopId[];

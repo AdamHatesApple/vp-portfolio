@@ -4,20 +4,42 @@ import { motion, useMotionValueEvent, useScroll } from "motion/react";
 import { useRef } from "react";
 import SplitReveal from "../motion/SplitReveal";
 import TempleJourney from "../three/temple/TempleJourney";
-import chapters from "../three/temple/chapters.json";
-import type { TempleStopId } from "../three/temple/stops";
+import { TEMPLE_STOP_IDS, type TempleStopId } from "../three/temple/stops";
 
 const ease = [0.16, 1, 0.3, 1] as const;
 
-type Chapter = { stop: string; title: string; eyebrow?: string; lead?: string; body?: string; verse?: { text: string; reference: string }; note?: string };
+type Chapter = {
+  stop: string;
+  title: string;
+  eyebrow?: string | null;
+  lead?: string | null;
+  body?: string | null;
+  verse?: { text?: string | null; reference?: string | null } | null;
+  note?: string | null;
+};
+
+const KNOWN = new Set<string>(TEMPLE_STOP_IDS);
 
 /**
  * Scroll story through the Tabernacle: the 3D scene stays pinned while each chapter
  * scrolls past and the camera moves to that chapter's stop. A button that is always in
  * reach skips the whole journey and goes straight to the works below (`skipHref`).
  */
-export default function TempleJourneySection({ skipHref }: { skipHref: string }) {
-  const list = chapters as Chapter[];
+export default function TempleJourneySection({
+  skipHref,
+  chapters,
+  skipLabel,
+  skipLabelKo,
+  notInText,
+}: {
+  skipHref: string;
+  chapters: Chapter[];
+  skipLabel: string;
+  skipLabelKo: string;
+  notInText: string;
+}) {
+  // a chapter whose scene the model does not have is left out, so the camera never has nowhere to go
+  const list = chapters.filter((c) => KNOWN.has(c.stop));
   const stops = list.map((c) => c.stop as TempleStopId);
   const ref = useRef<HTMLElement>(null);
   const progress = useRef(0);
@@ -38,13 +60,13 @@ export default function TempleJourneySection({ skipHref }: { skipHref: string })
           href={skipHref}
           className="absolute bottom-5 right-5 z-20 rounded-full border border-paper/35 bg-ink/55 px-5 py-3 text-[11px] uppercase tracking-[0.24em] text-paper backdrop-blur transition hover:border-gold hover:text-gold sm:bottom-8 sm:right-10 max-md:bottom-auto max-md:top-20"
         >
-          Works <span lang="ko" className="normal-case tracking-normal">· 작품 바로 보기</span> ↓
+          {skipLabel} <span lang="ko" className="normal-case tracking-normal">· {skipLabelKo}</span> ↓
         </a>
       </div>
 
       <div className="pointer-events-none absolute inset-0">
         {list.map((c, i) => (
-          <article key={c.stop} className="flex h-[100svh] items-end px-6 pb-14 pt-28 sm:px-10 md:items-center md:pb-0" aria-label={c.title}>
+          <article key={`${c.stop}-${i}`} className="flex h-[100svh] items-end px-6 pb-14 pt-28 sm:px-10 md:items-center md:pb-0" aria-label={c.title}>
             <motion.div
               className="mx-auto w-full max-w-7xl"
               initial={{ opacity: 0, y: 40 }}
@@ -69,12 +91,12 @@ export default function TempleJourneySection({ skipHref }: { skipHref: string })
                 {c.verse?.text && (
                   <figure className="mt-6 max-w-md border-l border-rubric pl-5 max-md:hidden">
                     <blockquote className="font-serif text-lg italic leading-7">“{c.verse.text}”</blockquote>
-                    <figcaption className="mt-3 text-[10px] uppercase tracking-[0.3em] text-gold">{c.verse.reference} · KJV</figcaption>
+                    <figcaption className="mt-3 text-[10px] uppercase tracking-[0.3em] text-gold">{c.verse.reference}</figcaption>
                   </figure>
                 )}
                 {c.note && (
                   <p className="mt-5 max-w-md text-xs leading-6 text-muted/80">
-                    <span className="mr-2 font-mono uppercase tracking-[0.2em] text-gold/80">Not in the text</span>
+                    <span className="mr-2 font-mono uppercase tracking-[0.2em] text-gold/80">{notInText}</span>
                     {c.note}
                   </p>
                 )}

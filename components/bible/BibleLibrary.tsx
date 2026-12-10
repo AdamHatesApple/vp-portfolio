@@ -6,17 +6,19 @@ import { useEffect, useRef, useState } from "react";
 import corpus from "../../data/bible/corpus.json";
 import { BOOK_GROUPS, OT_GROUPS, booksOf } from "../../lib/bible/books";
 import SplitReveal from "../motion/SplitReveal";
-import SeaHero from "./SeaHero";
+import SeaHero, { type VerseWording } from "./SeaHero";
+import type { SiteText } from "../../sanity/siteTextFields";
 
 const STATS = [
-  { en: "Words", ko: "단어", n: corpus.ot.words + corpus.nt.words },
-  { en: "Verses", ko: "절", n: corpus.ot.verses + corpus.nt.verses },
-  { en: "Chapters", ko: "장", n: corpus.ot.chapters + corpus.nt.chapters },
-  { en: "Books", ko: "권", n: corpus.ot.books + corpus.nt.books },
-];
+  { id: "Words", n: corpus.ot.words + corpus.nt.words },
+  { id: "Verses", n: corpus.ot.verses + corpus.nt.verses },
+  { id: "Chapters", n: corpus.ot.chapters + corpus.nt.chapters },
+  { id: "Books", n: corpus.ot.books + corpus.nt.books },
+] as const;
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 const TESTAMENTS = [
-  { id: "ot" as const, en: "Old Testament", ko: "구약", orig: "תּוֹרָה נְבִיאִים וּכְתוּבִים", note: "Hebrew · Westminster Leningrad Codex", groups: OT_GROUPS, font: "var(--font-hebrew)", lang: "hbo" },
-  { id: "nt" as const, en: "New Testament", ko: "신약", orig: "Ἡ Καινὴ Διαθήκη", note: "Greek · Robinson-Pierpont 2018", groups: BOOK_GROUPS, font: "var(--font-greek-serif)", lang: "grc" },
+  { id: "ot" as const, key: "Ot" as const, orig: "תּוֹרָה נְבִיאִים וּכְתוּבִים", groups: OT_GROUPS, font: "var(--font-hebrew)", lang: "hbo" },
+  { id: "nt" as const, key: "Nt" as const, orig: "Ἡ Καινὴ Διαθήκη", groups: BOOK_GROUPS, font: "var(--font-greek-serif)", lang: "grc" },
 ];
 
 function CountUp({ to, delay = 0 }: { to: number; delay?: number }) {
@@ -33,7 +35,8 @@ function CountUp({ to, delay = 0 }: { to: number; delay?: number }) {
 
 
 /** Library of the 27 books: a typographic index, each book opening into the reader. */
-export default function BibleLibrary() {
+export default function BibleLibrary({ text, verses }: { text: SiteText; verses: VerseWording[] }) {
+  const tx = text as Record<string, string>;
   const [last, setLast] = useState<{ href: string; label: string } | null>(null);
   const [tab, setTab] = useState<"ot" | "nt">("ot");
   useEffect(() => {
@@ -45,20 +48,20 @@ export default function BibleLibrary() {
 
   return (
     <main>
-      <SeaHero />
+      <SeaHero text={text} verses={verses} />
 
       <section id="books" data-tone="paper" className="scroll-mt-0 px-6 pt-28 sm:px-10 sm:pt-36" aria-label="Read">
         <div className="mx-auto grid max-w-7xl gap-12 lg:grid-cols-[1.2fr_1fr] lg:items-end">
           <div>
-            <p className="label">Ad fontes · Greek New Testament</p>
-            <SplitReveal as="h2" delay={0.1} text="The Bible" className="mt-6 font-serif text-[18vw] leading-[0.9] tracking-[-0.02em] sm:text-[11vw] lg:text-[8.5rem]" />
+            <p className="label">{text.bibleLabel}</p>
+            <SplitReveal as="h2" delay={0.1} text={text.bibleTitle} className="mt-6 font-serif text-[18vw] leading-[0.9] tracking-[-0.02em] sm:text-[11vw] lg:text-[8.5rem]" />
           </div>
           <div className="max-w-md space-y-5">
             <dl className="grid grid-cols-4 gap-4 border-t border-line pt-4">
               {STATS.map((s, k) => (
-                <div key={s.en}>
+                <div key={s.id}>
                   <dt className="text-[10px] uppercase tracking-[0.22em] text-muted">
-                    {s.en} <span lang="ko" className="block normal-case tracking-normal">{s.ko}</span>
+                    {tx[`stat${s.id}`]} <span lang="ko" className="block normal-case tracking-normal">{tx[`stat${s.id}Ko`]}</span>
                   </dt>
                   <dd className="mt-1 font-mono text-sm sm:text-base">
                     <CountUp to={s.n} delay={0.2 + k * 0.15} />
@@ -67,17 +70,17 @@ export default function BibleLibrary() {
               ))}
             </dl>
             <p className="leading-7 text-muted">
-              All sixty-six books in the original languages: the Hebrew of the Westminster Leningrad Codex and the Greek of the Byzantine Textform (Robinson-Pierpont 2018). Tap any word to see what it means.
+              {text.bibleIntro}
             </p>
             <p lang="ko" className="text-sm leading-7 text-muted">
-              구약은 히브리어, 신약은 그리스어 원문으로 66권 전체를 읽어요. 단어를 누르면 뜻이 나와요.
+              {text.bibleIntroKo}
             </p>
             <div className="flex flex-wrap gap-3 pt-1">
               <Link href={last?.href || "/bible/matthew/1"} className="rounded-full bg-[var(--fg)] px-6 py-3 text-sm text-[var(--bg)] transition hover:bg-rubric hover:text-paper">
-                {last ? `Continue · ${last.label}` : "Begin · Matthew 1"}
+                {last ? <>{text.bibleContinue} · {last.label}</> : text.bibleBegin}
               </Link>
               <Link href="/bible/john/1" className="rounded-full border border-line px-6 py-3 text-sm transition hover:border-rubric">
-                John 1 · 요한복음 1장
+                {text.bibleJohn}
               </Link>
             </div>
           </div>
@@ -95,24 +98,24 @@ export default function BibleLibrary() {
                 onClick={() => setTab(t.id)}
                 className={`rounded-full px-5 py-2 text-sm transition ${tab === t.id ? "bg-[var(--fg)] text-[var(--bg)]" : "border border-line text-muted hover:text-[var(--fg)]"}`}
               >
-                {t.en} · <span lang="ko">{t.ko}</span> <span className="ml-1 font-mono text-[11px] opacity-60">{corpus[t.id].books}</span>
+                {text[`${t.id}Name`]} · <span lang="ko">{text[`${t.id}NameKo`]}</span> <span className="ml-1 font-mono text-[11px] opacity-60">{corpus[t.id].books}</span>
               </button>
             ))}
           </div>
-          {TESTAMENTS.filter((t) => t.id === tab).map((t) => (
+          {TESTAMENTS.filter((x) => x.id === tab).map((t) => (
             <div key={t.id} className="mt-14 space-y-20">
               <div className="flex flex-wrap items-baseline justify-between gap-4">
                 <p lang={t.lang} dir={t.id === "ot" ? "rtl" : "ltr"} style={{ fontFamily: t.font }} className="text-3xl text-muted sm:text-4xl">
                   {t.orig}
                 </p>
-                <p className="text-[11px] uppercase tracking-[0.3em] text-muted">{t.note}</p>
+                <p className="text-[11px] uppercase tracking-[0.3em] text-muted">{text[`${t.id}Note`]}</p>
               </div>
               {t.groups.map((g, gi) => (
                 <div key={g.id} className="grid gap-6 md:grid-cols-[13rem_1fr] md:gap-10">
                   <div className="flex items-baseline justify-between md:block">
                     <p className="font-mono text-xs text-rubric">{String(gi + 1).padStart(2, "0")}</p>
                     <h2 className="mt-2 text-[11px] uppercase tracking-[0.3em] text-muted">
-                      {g.en} <span className="ml-2 normal-case tracking-normal">{g.ko}</span>
+                      {tx[`group${t.key}${cap(g.id)}`]} <span className="ml-2 normal-case tracking-normal">{tx[`group${t.key}${cap(g.id)}Ko`]}</span>
                     </h2>
                   </div>
                   <ul className="border-t border-line">
@@ -128,7 +131,7 @@ export default function BibleLibrary() {
                               {b.en} · <span lang="ko">{b.ko}</span>
                             </span>
                             <span className="font-mono text-[11px] text-muted">
-                              {b.chapters} {b.chapters === 1 ? "chapter" : "ch."}
+                              {b.chapters} {b.chapters === 1 ? text.chapterOne : text.chapterMany}
                               <span className="ml-3 inline-block transition-transform group-hover:translate-x-1">→</span>
                             </span>
                             <span className="col-span-2 -mt-3 text-xs text-muted sm:hidden">
@@ -153,10 +156,10 @@ export default function BibleLibrary() {
           ))}
           <div className="mt-20 space-y-2 text-xs leading-6 text-muted">
             <p>
-              Hebrew text: Westminster Leningrad Codex (public domain), with lemmas and morphology from the Open Scriptures Hebrew Bible (CC BY 4.0). Chapters and verses follow the Hebrew numbering, which differs from English Bibles in places (for example Joel, Malachi and the Psalm titles).
+              {text.bibleCreditHebrew}
             </p>
             <p>
-              Greek text: The New Testament in the Original Greek: Byzantine Textform 2018, edited by Maurice A. Robinson and William G. Pierpont, released to the public domain. Parsing by Maurice A. Robinson; definitions from Strong&apos;s Dictionary (1890).
+              {text.bibleCreditGreek}
             </p>
           </div>
         </div>

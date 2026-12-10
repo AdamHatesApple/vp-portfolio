@@ -7,6 +7,9 @@ import {structureTool} from 'sanity/structure'
 import {structure} from './sanity/structure'
 import blockContent from './schemas/blockContent'
 import siteSettings from './schemas/siteSettings'
+import siteText from './schemas/siteText'
+import templeJourney from './schemas/templeJourney'
+import dailyVerses from './schemas/dailyVerses'
 import homePage from './schemas/homePage'
 import page from './schemas/page'
 import {link, verse} from './schemas/objects'
@@ -46,12 +49,18 @@ const locations = {
       ],
     }),
   }),
+  siteText: defineLocations({
+    message: '사이트 곳곳의 짧은 문구입니다.',
+    locations: [{title: 'Home', href: '/'}, {title: 'Works', href: '/works'}, {title: 'Journal', href: '/journal'}, {title: 'The Bible', href: '/bible'}, {title: 'The Bible · 읽기 화면', href: '/bible/john/1'}, {title: 'My Album', href: '/my-album'}],
+  }),
+  dailyVerses: defineLocations({locations: [{title: 'The Bible · 오늘의 말씀', href: '/bible'}]}),
+  templeJourney: defineLocations({locations: [{title: 'Works · 성전 여정', href: '/works'}]}),
   albumItem: defineLocations({locations: [{title: 'My Album', href: '/my-album'}]}),
 }
 
-const SINGLETON_TYPES = new Set(['homePage'])
+const SINGLETON_TYPES = new Set(['homePage', 'siteText', 'templeJourney', 'dailyVerses'])
 // Only one Site Settings document is used by the website; don't offer to create more.
-const NO_CREATE_TYPES = new Set(['homePage', 'siteSettings'])
+const NO_CREATE_TYPES = new Set(['homePage', 'siteSettings', 'siteText', 'templeJourney', 'dailyVerses'])
 
 export default defineConfig({
   name: 'default',
@@ -80,6 +89,9 @@ export default defineConfig({
       verse,
       ...sectionTypes,
       siteSettings,
+      siteText,
+      templeJourney,
+      dailyVerses,
       homePage,
       page,
       project,

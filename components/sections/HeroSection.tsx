@@ -8,10 +8,11 @@ import SplitReveal from "../motion/SplitReveal";
 import ArkStorm from "../three/ArkStorm";
 import WordRiver from "../three/WordRiver";
 import Button from "../site/Button";
+import type { SiteText } from "../../sanity/siteTextFields";
 
 const ease = [0.16, 1, 0.3, 1] as const;
 
-export default function HeroSection({ data }: { data: HeroSectionData }) {
+export default function HeroSection({ data, text }: { data: HeroSectionData; text: SiteText }) {
   const ref = useRef<HTMLElement>(null);
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end start"] });
   const titleY = useTransform(scrollYProgress, [0, 1], ["0%", "35%"]);
@@ -140,10 +141,10 @@ export default function HeroSection({ data }: { data: HeroSectionData }) {
           animate={{ opacity: 1 }}
           transition={{ delay: 2.4, duration: 1.2 }}
         >
-          Move to stir the wind
+          {text.heroHintMove}
           <br />
-          Click for lightning
-          <span className="mt-2 block font-serif text-xs normal-case tracking-normal text-gold">Genesis 7:11–12</span>
+          {text.heroHintClick}
+          <span className="mt-2 block font-serif text-xs normal-case tracking-normal text-gold">{text.heroHintVerse}</span>
         </motion.p>
       )}
 
@@ -154,7 +155,7 @@ export default function HeroSection({ data }: { data: HeroSectionData }) {
         animate={{ opacity: 1 }}
         transition={{ delay: 1.8 }}
       >
-        Scroll
+        {text.heroScroll}
         <span className="relative h-10 w-px overflow-hidden bg-[var(--line)]">
           <motion.span
             className="absolute inset-x-0 top-0 h-1/2 bg-rubric"

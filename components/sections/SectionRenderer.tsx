@@ -11,6 +11,7 @@ import HeroSection from "./HeroSection";
 import ImageSection from "./ImageSection";
 import TextSection from "./TextSection";
 import VerseSection from "./VerseSection";
+import { getSiteText } from "../../sanity/lib/siteText";
 
 async function safeFetch<T>(query: string): Promise<T[]> {
   try {
@@ -29,6 +30,7 @@ export default async function SectionRenderer({ sections, settings }: { sections
     needsWorks ? safeFetch<ProjectListItem>(PROJECTS_QUERY) : Promise.resolve([]),
     needsJournal ? safeFetch<JournalListItem>(JOURNAL_ENTRIES_QUERY) : Promise.resolve([]),
   ]);
+  const text = await getSiteText();
   const worksByDate = [...works].sort((a, b) => (b.publishedAt || "").localeCompare(a.publishedAt || ""));
 
   return (
@@ -36,17 +38,17 @@ export default async function SectionRenderer({ sections, settings }: { sections
       {sections.map((section) => {
         switch (section._type) {
           case "heroSection":
-            return <HeroSection key={section._key} data={section} />;
+            return <HeroSection key={section._key} data={section} text={text} />;
           case "arkJourneySection":
-            return <ArkJourneySection key={section._key} data={section} />;
+            return <ArkJourneySection key={section._key} data={section} notInText={text.notInText} />;
           case "textSection":
             return <TextSection key={section._key} data={section} />;
           case "verseSection":
             return <VerseSection key={section._key} data={section} />;
           case "featuredWorksSection":
-            return <FeaturedWorksSection key={section._key} data={section} works={worksByDate} />;
+            return <FeaturedWorksSection key={section._key} data={section} works={worksByDate} text={text} />;
           case "featuredJournalSection":
-            return <FeaturedJournalSection key={section._key} data={section} entries={journal} />;
+            return <FeaturedJournalSection key={section._key} data={section} entries={journal} text={text} />;
           case "cardGridSection":
             return <CardGridSection key={section._key} data={section} />;
           case "imageSection":

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import Reader from "../../../../components/bible/Reader";
 import { ALL_BOOKS, OT_SOURCE_NOTE, SOURCE_NOTE, bookBySlug, booksOf, greekNumeral, hebrewNumeral } from "../../../../lib/bible/books";
 import { loadChapter } from "../../../../lib/bible/load";
+import { fill, getPlainSiteText, getSiteText } from "../../../../sanity/lib/siteText";
 
 type Params = Promise<{ book: string; chapter: string }>;
 
@@ -16,12 +17,12 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   const { book: slug, chapter } = await params;
   const book = bookBySlug(slug);
   if (!book) return {};
+  const text = await getPlainSiteText();
+  const ot = book.testament === "ot";
+  const values = { book: book.en, orig: book.orig, chapter };
   return {
-    title: book.testament === "ot" ? `${book.en} ${chapter} · Hebrew Bible` : `${book.en} ${chapter} · Greek New Testament`,
-    description:
-      book.testament === "ot"
-        ? `${book.orig} ${chapter} in the Hebrew of the Westminster Leningrad Codex, with parsing and Strong's definitions for every word.`
-        : `${book.orig} ${chapter} in the Byzantine Majority Text (Robinson-Pierpont 2018), with parsing and Strong's definitions for every word.`,
+    title: fill(ot ? text.metaChapterOtTitle : text.metaChapterNtTitle, values),
+    description: fill(ot ? text.metaChapterOtDescription : text.metaChapterNtDescription, values),
     alternates: { canonical: `/bible/${book.slug}/${chapter}` },
   };
 }
@@ -31,7 +32,7 @@ export default async function ChapterPage({ params }: { params: Params }) {
   const book = bookBySlug(slug);
   const chapter = Number(ch);
   if (!book || !Number.isInteger(chapter) || chapter < 1 || chapter > book.chapters) notFound();
-  const data = await loadChapter(book, chapter);
+  const [data, text] = await Promise.all([loadChapter(book, chapter), getSiteText()]);
   if (!data) notFound();
   const g = ALL_BOOKS.indexOf(book);
   const i = booksOf(book.testament).indexOf(book); // position within its testament
@@ -57,7 +58,12 @@ export default async function ChapterPage({ params }: { params: Params }) {
       numeral={book.testament === "ot" ? hebrewNumeral(chapter) : greekNumeral(chapter)}
       prev={prev}
       next={next}
-      source={book.testament === "ot" ? OT_SOURCE_NOTE : SOURCE_NOTE}
+      source={
+        book.testament === "ot"
+          ? { text: text.sourceOtText, parsing: text.sourceOtParsing, lexicon: text.sourceOtLexicon, url: OT_SOURCE_NOTE.url }
+          : { text: text.sourceNtText, parsing: text.sourceNtParsing, lexicon: text.sourceNtLexicon, url: SOURCE_NOTE.url }
+      }
+      text={text}
     />
   );
 }

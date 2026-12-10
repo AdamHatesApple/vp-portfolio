@@ -2,8 +2,9 @@ import type { FeaturedJournalSectionData } from "../../sanity/lib/site";
 import SplitReveal from "../motion/SplitReveal";
 import Button from "../site/Button";
 import JournalCard, { type JournalCardData } from "./JournalCard";
+import type { SiteText } from "../../sanity/siteTextFields";
 
-export default function FeaturedJournalSection({ data, entries }: { data: FeaturedJournalSectionData; entries: JournalCardData[] }) {
+export default function FeaturedJournalSection({ data, entries, text }: { data: FeaturedJournalSectionData; entries: JournalCardData[]; text: SiteText }) {
   const items = entries.slice(0, data.limit || 3);
   return (
     <section data-tone="paper" className="px-6 py-28 sm:px-10 sm:py-40">
@@ -14,7 +15,7 @@ export default function FeaturedJournalSection({ data, entries }: { data: Featur
             {data.heading && <SplitReveal text={data.heading} className="mt-6 font-serif text-5xl leading-none sm:text-7xl" />}
             {data.intro && <p className="reveal mt-6 max-w-xl leading-8 text-muted">{data.intro}</p>}
           </div>
-          <Button href="/journal" variant="ghost">{data.buttonLabel || "All entries"}</Button>
+          <Button href="/journal" variant="ghost">{data.buttonLabel || text.featuredJournalButton}</Button>
         </div>
         {items.length ? (
           <div className="grid gap-x-8 gap-y-16 md:grid-cols-3">
@@ -23,7 +24,7 @@ export default function FeaturedJournalSection({ data, entries }: { data: Featur
             ))}
           </div>
         ) : (
-          <p className="text-muted">New entries will appear here.</p>
+          <p className="text-muted">{text.featuredJournalEmpty}</p>
         )}
       </div>
     </section>

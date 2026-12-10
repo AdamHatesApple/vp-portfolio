@@ -47,7 +47,11 @@ export default function Footer({ settings }: { settings: Settings }) {
       </div>
 
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 border-t border-line px-6 py-8 text-[10px] uppercase tracking-[0.28em] text-muted sm:px-10">
-        <span>© {new Date().getFullYear()} {settings.siteTitle}</span>
+        <span>
+          © {new Date().getFullYear()} {settings.siteTitle}
+          {/* the way in for the site's editor (Sanity Studio) */}
+          <a href="/studio" className="ml-5 transition-colors hover:text-rubric">Admin</a>
+        </span>
         <span className="font-serif text-sm normal-case tracking-normal text-gold">Soli Deo Gloria</span>
       </div>
     </footer>

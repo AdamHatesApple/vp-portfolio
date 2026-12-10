@@ -37,9 +37,18 @@ export default function WorksIndexList({ items }: { items: WorkRow[] }) {
     const fly = flyRef.current;
     const veil = veilRef.current;
     if (!fly || !veil) return;
-    const ease = "cubic-bezier(0.7, 0, 0.84, 0)";
-    const zoom = fly.animate([{ transform: "scale(1)" }, { transform: "scale(46)" }], { duration: 850, easing: ease, fill: "forwards" });
-    veil.animate([{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }], { duration: 850, easing: "ease-in", fill: "forwards" });
+    // slow and quiet: the page dims, the letters empty to their gold outline, and the view
+    // moves through them; the screen is dark again before the letters grow large
+    const D = 1500;
+    const zoom = fly.animate(
+      [
+        { transform: "scale(1)", color: "var(--color-paper)", opacity: 1 },
+        { transform: "scale(1.08)", color: "transparent", opacity: 1, offset: 0.35 },
+        { transform: "scale(7)", color: "transparent", opacity: 0 },
+      ],
+      { duration: D, easing: "cubic-bezier(0.65, 0, 0.35, 1)", fill: "forwards" },
+    );
+    veil.animate([{ opacity: 0 }, { opacity: 0.82, offset: 0.3 }, { opacity: 0.82, offset: 0.6 }, { opacity: 1 }], { duration: D, easing: "linear", fill: "forwards" });
     let alive = true;
     zoom.finished.then(() => alive && router.push(hrefRef.current)).catch(() => {});
     // if the page never changes (a failed navigation), give the list back
@@ -114,6 +123,7 @@ export default function WorksIndexList({ items }: { items: WorkRow[] }) {
 
       {entering && createPortal(
         <div aria-hidden className="pointer-events-none fixed inset-0 z-[90] overflow-hidden">
+          <div ref={veilRef} className="absolute inset-0 bg-ink opacity-0" />
           <span
             ref={flyRef}
             className="absolute block whitespace-nowrap will-change-transform"
@@ -125,14 +135,13 @@ export default function WorksIndexList({ items }: { items: WorkRow[] }) {
               fontSize: entering.size,
               lineHeight: entering.line,
               color: "var(--color-paper)",
-              WebkitTextStroke: `1.4px ${GOLD}`,
+              WebkitTextStroke: `0.7px ${GOLD}`,
               paintOrder: "stroke fill",
               transformOrigin: `${entering.ox}px ${entering.oy}px`,
             }}
           >
             {entering.title}
           </span>
-          <div ref={veilRef} className="absolute inset-0 bg-ink opacity-0" />
         </div>,
         document.body,
       )}
@@ -141,14 +150,13 @@ export default function WorksIndexList({ items }: { items: WorkRow[] }) {
         .works-title {
           display: inline-block;
           paint-order: stroke fill;
-          -webkit-text-stroke: 0 ${GOLD};
-          transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1), -webkit-text-stroke-width 0.4s ease, text-shadow 0.6s ease;
+          -webkit-text-stroke: 0.7px transparent;
+          transition: transform 1.4s cubic-bezier(0.16, 1, 0.3, 1), -webkit-text-stroke-color 0.9s ease;
         }
         @media (hover: hover) {
           a:hover .works-title, a:focus-visible .works-title {
-            transform: scale(1.14);
-            -webkit-text-stroke-width: 1.4px;
-            text-shadow: 0 0 28px rgba(217, 164, 65, 0.35);
+            transform: scale(1.035);
+            -webkit-text-stroke-color: ${GOLD};
           }
         }
         @media (prefers-reduced-motion: reduce) {
